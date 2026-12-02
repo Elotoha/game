@@ -2,11 +2,14 @@ extends Node3D
 
 const CHUNK_LENGTH := 48.0
 const STEP := 4.0
-const FACETS := 12
 const CHUNKS_AHEAD := 9
 const CHUNKS_BEHIND := 2
 const SPLIT_RADIUS := 7.7
 const FLIGHT_PATH := preload("res://src/flight_path.gd")
+const FACETS := FLIGHT_PATH.SECTORS
+const WALL_FACE := Color("793124")
+const WALL_MARKING := Color("ff7038")
+const WALL_LIP := Color("ffab6b")
 
 const REGION_COLORS := [
 	Color("#61dcfc"),
@@ -181,6 +184,7 @@ var _main_b := FLIGHT_PATH.Sample.new()
 var _split_a := FLIGHT_PATH.Sample.new()
 var _split_b := FLIGHT_PATH.Sample.new()
 var _previous := FLIGHT_PATH.Sample.new()
+var _wall := FLIGHT_PATH.Entity.new()
 
 
 func configure(path: FLIGHT_PATH) -> void:
@@ -266,6 +270,12 @@ func _build_chunk(index: int) -> MeshInstance3D:
 		else:
 			var accent: Color = REGION_COLORS[_main_a.region]
 			_add_segment(panels, trim, _main_a, _main_b, origin, begin, accent, true, false)
+	for row in range(maxi(0, ceili(origin / FLIGHT_PATH.ROW_DISTANCE)), ceili((origin + CHUNK_LENGTH) / FLIGHT_PATH.ROW_DISTANCE)):
+		if _path.has_separate_entities(row * FLIGHT_PATH.ROW_DISTANCE):
+			_add_wall(trim, origin, row, -1)
+			_add_wall(trim, origin, row, 1)
+		else:
+			_add_wall(trim, origin, row, 0)
 
 	var mesh := ArrayMesh.new()
 	panels.append_to(mesh, _panel_material)
@@ -319,14 +329,49 @@ func _add_segment(panels: MeshDraft, trim: MeshDraft, a: FLIGHT_PATH.Sample, b: 
 		if posmod(cell, 3) == 0:
 			_add_beacons(trim, center_a, radius_a, start_z, accent)
 		_add_guide_rails(trim, center_a, center_b, radius_a, radius_b, start_z, end_z, accent)
-	if posmod(cell, 3) == 0:
-		var marker_color := accent.darkened(0.48)
-		var edge := Vector3(0.12, 0.0, 0.0)
-		for lane: float in [-FLIGHT_PATH.LANE_X, FLIGHT_PATH.LANE_X]:
-			var start_marker := Vector3(center_a.x + lane, center_a.y - radius_a.y * 0.72, start_z)
-			var end_marker := Vector3(center_b.x + lane, center_b.y - radius_b.y * 0.72, end_z)
-			end_marker = start_marker.lerp(end_marker, 0.67)
-			trim.add_quad(start_marker - edge, start_marker + edge, end_marker + edge, end_marker - edge, marker_color)
+
+
+func _add_wall(trim: MeshDraft, origin: float, row: int, branch: int) -> void:
+	_path.obstacle(row, branch, _wall)
+	if _wall.type != FLIGHT_PATH.WALL:
+		return
+	var front := _wall.distance - FLIGHT_PATH.WALL_HALF_DEPTH
+	var back := _wall.distance + FLIGHT_PATH.WALL_HALF_DEPTH
+	_path.sample(front, branch, _main_a)
+	_path.sample(back, branch, _main_b)
+	var center_a := Vector2(_main_a.x, _main_a.y)
+	var center_b := Vector2(_main_b.x, _main_b.y)
+	var radius_a := Vector2(_main_a.radius_x, _main_a.radius_y) * 1.006
+	var radius_b := Vector2(_main_b.radius_x, _main_b.radius_y) * 1.006
+	for facet in range(_wall.span):
+		var side_a := FLIGHT_PATH.sector_vector(_wall.sector + facet - 0.5)
+		var side_b := FLIGHT_PATH.sector_vector(_wall.sector + facet + 0.5)
+		var a := _point(center_a, radius_a, side_a, origin - front)
+		var b := _point(center_a, radius_a, side_b, origin - front)
+		var c := _point(center_b, radius_b, side_b, origin - back)
+		var d := _point(center_b, radius_b, side_a, origin - back)
+		var inner_a := _point(center_a, radius_a * 0.31, side_a, origin - front)
+		var inner_b := _point(center_a, radius_a * 0.31, side_b, origin - front)
+		var inner_c := _point(center_b, radius_b * 0.31, side_b, origin - back)
+		var inner_d := _point(center_b, radius_b * 0.31, side_a, origin - back)
+		trim.add_quad(a, b, inner_b, inner_a, WALL_FACE.darkened(0.16 * (facet % 2)))
+		trim.add_quad(d, c, inner_c, inner_d, WALL_FACE.darkened(0.40))
+		trim.add_quad(inner_a, inner_b, inner_c, inner_d, WALL_FACE.darkened(0.35))
+		if facet == 0:
+			trim.add_quad(a, inner_a, inner_d, d, WALL_FACE.darkened(0.23))
+		if facet == _wall.span - 1:
+			trim.add_quad(b, c, inner_c, inner_b, WALL_FACE.darkened(0.23))
+		var paint_offset := Vector3.BACK * 0.025
+		trim.add_quad(inner_a + paint_offset, inner_b + paint_offset,
+			inner_b.lerp(b, 0.071) + paint_offset, inner_a.lerp(a, 0.071) + paint_offset, WALL_LIP)
+		var low_a := inner_a.lerp(a, 0.20) + paint_offset
+		var low_b := inner_b.lerp(b, 0.20) + paint_offset
+		var high_a := inner_a.lerp(a, 0.72) + paint_offset
+		var high_b := inner_b.lerp(b, 0.72) + paint_offset
+		for stripe in 3:
+			var position := 0.10 + stripe * 0.24
+			trim.add_quad(low_a.lerp(low_b, position), low_a.lerp(low_b, position + 0.10),
+				high_a.lerp(high_b, position + 0.26), high_a.lerp(high_b, position + 0.16), WALL_MARKING)
 
 
 func _point(center: Vector2, radius: Vector2, side: Vector2, z: float) -> Vector3:

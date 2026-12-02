@@ -3,16 +3,20 @@ extends RefCounted
 
 const SECTION_LENGTH := 560.0
 const ROW_DISTANCE := 24.0
-const LANE_X := 3.0
-const OBSTACLE_ROWS := 9
+const SECTORS := 12
+const SECTOR_ANGLE := TAU / SECTORS
+const FLIGHT_RADIUS := 0.67
+const FIRST_WALL_ROW := 11
+const OBSTACLE_ROWS := 12
+const WALL_HALF_DEPTH := 1.6
+const WALL_MARGIN := 0.21
 const FORK_START := 270.0
 const FORK_END := 456.0
 
 const NONE := 0
-const DESTRUCTIBLE := 1
-const SOLID := 2
-const ENERGY := 3
-const BOOST := 4
+const WALL := 1
+const ENERGY := 2
+const BOOST := 3
 
 
 class Sample extends RefCounted:
@@ -29,17 +33,21 @@ class Sample extends RefCounted:
 class Entity extends RefCounted:
 	var type := NONE
 	var distance := 0.0
-	var x := 0.0
-	var y := 0.0
-	var half_width := 0.0
-	var half_height := 0.0
+	var sector := 0
+	var span := 0
 	var branch := 0
+
+
+	func covers(turn: float, margin: float = 0.0) -> bool:
+		var center := sector + (span - 1) * 0.5
+		return absf(wrapf(turn - center, -SECTORS * 0.5, SECTORS * 0.5)) <= span * 0.5 + margin
 
 
 var _salt: int
 var _phase_x: float
 var _phase_y: float
 var _branches_enabled: bool
+var _placement_sample := Sample.new()
 
 
 func _init(seed_value: int = 0x41535452, branches_enabled: bool = true) -> void:
@@ -120,43 +128,60 @@ func sample(distance: float, branch: int, out: Sample) -> void:
 
 func obstacle(row: int, branch: int, out: Entity) -> void:
 	_reset_entity(row, branch, out)
-	if row < OBSTACLE_ROWS or row % OBSTACLE_ROWS != 0 or _blocks_entities(out.distance, out.branch):
+	if row < FIRST_WALL_ROW or (row - FIRST_WALL_ROW) % OBSTACLE_ROWS != 0 or _blocks_entities(out.distance, out.branch):
+		return
+	sample(out.distance, out.branch, _placement_sample)
+	if _placement_sample.open > 0.08:
 		return
 	var key := _row_key(row, out.branch)
-	var solid := key % 5 != 0
-	var side := -1.0 if (key & 1) == 0 else 1.0
+	out.type = WALL
+	out.sector = key % SECTORS
+	out.span = 3 + (key >> 12) % 5
 	match row:
-		9:
-			solid = false
-			side = -1.0
-		18:
-			solid = true
-			side = -1.0
-		27:
-			solid = true
-			side = 1.0
-	_place(out, SOLID if solid else DESTRUCTIBLE, side * LANE_X, 0.0, 1.80, 1.75 if solid else 1.45)
+		11:
+			out.sector = 10
+			out.span = 3
+		23:
+			out.sector = 1
+			out.span = 4
 
 
 func pickup(row: int, branch: int, out: Entity) -> void:
 	_reset_entity(row, branch, out)
-	if row < 3 or row % 3 != 0 or row % OBSTACLE_ROWS == 0 or _blocks_entities(out.distance, out.branch):
+	if row < 3 or row % 3 != 0 or _blocks_entities(out.distance, out.branch):
 		return
 	var key := _row_key(row, out.branch)
-	var side := -1.0 if (key & 1) == 0 else 1.0
+	out.type = BOOST if (key >> 16) % 7 == 0 else ENERGY
+	out.sector = key % SECTORS
 	match row:
 		3:
-			side = -1.0
+			out.type = ENERGY
+			out.sector = 0
 		6:
-			side = 1.0
-		12:
-			side = -1.0
-		15, 24:
-			side = 1.0
-	if row == 24 or (row > 24 and (key >> 16) % 8 == 0):
-		_place(out, BOOST, side * LANE_X, 0.0, 1.10, 0.95)
-	else:
-		_place(out, ENERGY, side * LANE_X, 0.0, 0.88, 0.88)
+			out.type = ENERGY
+			out.sector = 1
+		9:
+			out.type = ENERGY
+			out.sector = 0
+		15:
+			out.type = BOOST
+			out.sector = 1
+
+
+static func sector_vector(turn: float) -> Vector2:
+	var angle := turn * SECTOR_ANGLE
+	return Vector2(sin(angle), -cos(angle))
+
+
+static func safe_turn(step: int, wall: Entity) -> int:
+	if not wall.covers(step, WALL_MARGIN):
+		return 0
+	for count in range(1, SECTORS):
+		if not wall.covers(step + count, WALL_MARGIN):
+			return count
+		if not wall.covers(step - count, WALL_MARGIN):
+			return -count
+	return 0
 
 
 func _blocks_entities(distance: float, branch: int) -> bool:
@@ -167,15 +192,9 @@ func _blocks_entities(distance: float, branch: int) -> bool:
 func _reset_entity(row: int, branch: int, out: Entity) -> void:
 	out.distance = float(row) * ROW_DISTANCE
 	out.branch = signi(branch) if has_separate_entities(out.distance) else 0
-	_place(out, NONE, 0.0, 0.0, 0.0, 0.0)
-
-
-func _place(out: Entity, type: int, x: float, y: float, half_width: float, half_height: float) -> void:
-	out.type = type
-	out.x = x
-	out.y = y
-	out.half_width = half_width
-	out.half_height = half_height
+	out.type = NONE
+	out.sector = 0
+	out.span = 0
 
 
 func _row_key(row: int, branch: int) -> int:

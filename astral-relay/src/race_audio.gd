@@ -1,23 +1,22 @@
 extends Node
 
-enum { FIRE, HIT, PICKUP, BOOST, CRASH }
+enum { HIT, PICKUP, BOOST, CRASH }
 
-const SOUNDTRACK := [
-	preload("res://assets/audio/redshift_relay.ogg"),
-	preload("res://assets/audio/ion_rush.ogg"),
-	preload("res://assets/audio/pulsar_drift.ogg"),
+const MENU_TRACK := preload("res://assets/audio/redshift_relay.ogg")
+const RACE_TRACKS := [
+	preload("res://assets/audio/redline_impact.ogg"),
+	preload("res://assets/audio/blackout_engine.ogg"),
 ]
 const EFFECTS := [
-	preload("res://assets/audio/fire.wav"),
 	preload("res://assets/audio/hit.wav"),
 	preload("res://assets/audio/pickup.wav"),
 	preload("res://assets/audio/boost.wav"),
 	preload("res://assets/audio/crash.wav"),
 ]
-const EFFECT_VOLUME_DB := [-9.0, -5.0, -11.0, -8.0, -4.0]
-const EFFECT_POLYPHONY := [3, 2, 3, 1, 1]
+const EFFECT_VOLUME_DB := [-5.0, -10.0, -7.0, -4.0]
+const EFFECT_POLYPHONY := [2, 3, 1, 1]
 const MENU_VOLUME_DB := -11.0
-const RACE_VOLUME_DB := -4.5
+const RACE_VOLUME_DB := -2.0
 const MUTED_VOLUME_DB := -80.0
 
 var _music := AudioStreamPlayer.new()
@@ -25,9 +24,10 @@ var _effects: Array[AudioStreamPlayer] = []
 var _muted := false
 var _external_music := false
 var _racing := false
+var _race_playlist := false
 var _paused := false
 var _playback_enabled: bool
-var _track_index := 0
+var _track_index := -1
 
 
 func _init(playback_enabled: bool = AudioServer.get_driver_name() != "Dummy") -> void:
@@ -37,7 +37,7 @@ func _init(playback_enabled: bool = AudioServer.get_driver_name() != "Dummy") ->
 func _ready() -> void:
 	_music.volume_db = _music_target()
 	add_child(_music)
-	_music.finished.connect(_next_track)
+	_music.finished.connect(_track_finished)
 	_play_track()
 	for index in EFFECTS.size():
 		var player := AudioStreamPlayer.new()
@@ -58,17 +58,26 @@ func set_racing(enabled: bool) -> void:
 
 func start_run() -> void:
 	_racing = true
-	_next_track()
+	_race_playlist = true
+	_track_finished()
 
 
-func _next_track() -> void:
-	_track_index = (_track_index + 1) % SOUNDTRACK.size()
+func show_menu() -> void:
+	_racing = false
+	if _race_playlist:
+		_race_playlist = false
+		_play_track()
+
+
+func _track_finished() -> void:
+	if _race_playlist:
+		_track_index = (_track_index + 1) % RACE_TRACKS.size()
 	_play_track()
 
 
 func _play_track() -> void:
 	if _playback_enabled and not _muted and not _external_music and _music.is_inside_tree():
-		_music.stream = SOUNDTRACK[_track_index]
+		_music.stream = RACE_TRACKS[_track_index] if _race_playlist else MENU_TRACK
 		_music.play()
 		_music.stream_paused = _paused
 

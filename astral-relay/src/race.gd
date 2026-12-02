@@ -8,7 +8,7 @@ const RaceHud = preload("res://src/race_hud.gd")
 const Flotsam = preload("res://src/race_objects.gd")
 
 const SAVE_PATH := "user://pilot.cfg"
-const BEST_KEY := "best_1_1"
+const BEST_KEY := "best_1_2"
 const COURSE_SEED := 8317204
 const ENABLE_BRANCHES := false
 const START_SPEED := 73.0
@@ -16,17 +16,14 @@ const TOP_SPEED := 137.0
 const BOOST_TIME := 3.2
 const MAX_SHIELD := 3
 const STEP := 1.0 / 120.0
-const SHIP_RADIUS := 0.64
+const TURN_SPEED := 8.5
+const HOLD_DELAY := 0.26
+const REPEAT_DELAY := 0.14
 
 enum State { MENU, FLIGHT, PAUSE, RESULTS }
 
-class Pulse:
-	var distance := 0.0
-	var offset := Vector2.ZERO
-	var branch := 0
-	var active := false
-
 var path := FlightPath.new(COURSE_SEED, ENABLE_BRANCHES)
+var course := Node3D.new()
 var track := TrackView.new()
 var ship := ShipView.new()
 var audio := RaceAudio.new()
@@ -39,24 +36,23 @@ var aim_path := FlightPath.Sample.new()
 var scratch_path := FlightPath.Sample.new()
 var entity := FlightPath.Entity.new()
 var next_obstacle := FlightPath.Entity.new()
-var pulses: Array[Pulse] = []
-var consumed := {}
-var touches := {}
-var mouse_held := false
-var steer := Vector2.ZERO
+var collected := {}
+var touches: Dictionary[int, int] = {}
+var keys: Dictionary[int, int] = {}
+var mouse_turn := 0
+var repeat_direction := 0
+var repeat_time := 0.0
 var state := State.MENU
 var distance := 0.0
 var speed := START_SPEED
-var offset := Vector2.ZERO
-var selected_side := -1
+var target_turn := 0
+var roll_position := 0.0
 var branch := 0
 var shield := MAX_SHIELD
 var stored_cells := 0
 var boost := 0.0
 var invulnerable := 0.0
 var hit_kick := 0.0
-var shot_cooldown := 0.0
-var last_shot_target := -1
 var combo := 1
 var chain := 0
 var chain_time := 0.0
@@ -77,11 +73,12 @@ var app_suspended := false
 func _ready() -> void:
 	_load_pilot()
 	track.configure(path)
-	add_child(track)
+	add_child(course)
+	course.add_child(track)
 	var world := WorldEnvironment.new()
 	world.environment = track.make_environment()
 	add_child(world)
-	add_child(objects)
+	course.add_child(objects)
 	add_child(ship)
 	add_child(camera)
 	camera.current = true
@@ -92,8 +89,6 @@ func _ready() -> void:
 	audio.set_external_music(external_music)
 	add_child(audio)
 	add_child(hud)
-	for i in 18:
-		pulses.append(Pulse.new())
 	hud.launch_requested.connect(_launch)
 	hud.pause_requested.connect(_pause)
 	hud.resume_requested.connect(_resume)
@@ -148,16 +143,14 @@ func _toggle_music() -> void:
 func _reset(where: float) -> void:
 	distance = where
 	speed = START_SPEED
-	selected_side = -1
-	offset = Vector2(-FlightPath.LANE_X, 0.0)
+	target_turn = 0
+	roll_position = 0.0
 	branch = 0
 	shield = MAX_SHIELD
 	stored_cells = 0
 	boost = 0.0
 	invulnerable = 0.0
 	hit_kick = 0.0
-	shot_cooldown = 0.0
-	last_shot_target = -1
 	combo = 1
 	chain = 0
 	chain_time = 0.0
@@ -168,9 +161,7 @@ func _reset(where: float) -> void:
 	viewport_camera_ready = false
 	route_message = ""
 	route_time = 0.0
-	consumed.clear()
-	for pulse in pulses:
-		pulse.active = false
+	collected.clear()
 	objects.clear_effects()
 	_clear_controls()
 
@@ -178,7 +169,7 @@ func _reset(where: float) -> void:
 func _go_to_menu() -> void:
 	state = State.MENU
 	_reset(2.0)
-	audio.set_racing(false)
+	audio.show_menu()
 	hud.show_menu(best)
 
 
@@ -247,16 +238,21 @@ func _notification(what: int) -> void:
 
 func _clear_controls() -> void:
 	touches.clear()
-	mouse_held = false
-	steer = Vector2.ZERO
+	keys.clear()
+	mouse_turn = 0
+	repeat_direction = 0
+	repeat_time = 0.0
 
 
 func _input(event: InputEvent) -> void:
-	# Consume releases even when a drag ends over a menu control.
+	# Receive releases even when the pointer leaves the flight area.
 	if event is InputEventScreenTouch and not event.pressed:
 		touches.erase(event.index)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		mouse_held = false
+		if event.device != InputEvent.DEVICE_ID_EMULATION:
+			mouse_turn = 0
+	elif event is InputEventKey and not event.pressed:
+		keys.erase(event.keycode)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if state == State.FLIGHT:
 			_pause()
@@ -278,26 +274,52 @@ func _unhandled_input(event: InputEvent) -> void:
 		if state == State.FLIGHT:
 			match event.keycode:
 				KEY_LEFT, KEY_A, KEY_Q:
-					selected_side = -1
+					keys[event.keycode] = -1
+					_turn(-1)
 				KEY_RIGHT, KEY_D:
-					selected_side = 1
+					keys[event.keycode] = 1
+					_turn(1)
 	if state != State.FLIGHT:
 		return
 	if event is InputEventScreenTouch and event.pressed:
-		touches[event.index] = true
-		_select_side(event.position.x)
-	elif event is InputEventScreenDrag and touches.has(event.index):
-		_select_side(event.position.x)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event.pressed:
-			mouse_held = true
-			_select_side(event.position.x)
-	elif event is InputEventMouseMotion and mouse_held:
-		_select_side(event.position.x)
+		var direction := _touch_direction(event.position.x)
+		touches[event.index] = direction
+		_turn(direction)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and event.device != InputEvent.DEVICE_ID_EMULATION:
+		mouse_turn = _touch_direction(event.position.x)
+		_turn(mouse_turn)
 
 
-func _select_side(screen_x: float) -> void:
-	selected_side = -1 if screen_x < get_viewport().get_visible_rect().get_center().x else 1
+func _touch_direction(screen_x: float) -> int:
+	return -1 if screen_x < get_viewport().get_visible_rect().get_center().x else 1
+
+
+func _turn(direction: int) -> void:
+	target_turn += direction
+	repeat_direction = direction
+	repeat_time = HOLD_DELAY
+
+
+func _step_rotation(dt: float) -> void:
+	var held := mouse_turn
+	for index in touches:
+		held += touches[index]
+	for keycode in keys:
+		held += keys[keycode]
+	var direction := signi(held)
+	if direction != repeat_direction:
+		repeat_direction = direction
+		repeat_time = HOLD_DELAY
+	elif direction != 0:
+		repeat_time -= dt
+		if repeat_time <= 0.0:
+			target_turn += direction
+			repeat_time += REPEAT_DELAY
+
+	var remaining := target_turn - roll_position
+	var movement := minf(TURN_SPEED * dt, absf(remaining) * (1.0 - exp(-27.0 * dt)))
+	roll_position = float(target_turn) if absf(remaining) < 0.002 else roll_position + movement * signf(remaining)
 
 
 func _process(delta: float) -> void:
@@ -322,7 +344,6 @@ func _step(dt: float) -> void:
 	boost = maxf(0.0, boost - dt)
 	invulnerable = maxf(0.0, invulnerable - dt)
 	hit_kick = maxf(0.0, hit_kick - dt)
-	shot_cooldown = maxf(0.0, shot_cooldown - dt)
 	route_time = maxf(0.0, route_time - dt)
 	chain_time = maxf(0.0, chain_time - dt)
 	if chain_time == 0.0:
@@ -338,117 +359,54 @@ func _step(dt: float) -> void:
 	var previous := distance
 	distance += speed * dt
 
-	var target_x := selected_side * FlightPath.LANE_X
-	steer.x = clampf((target_x - offset.x) / FlightPath.LANE_X, -1.0, 1.0)
-	offset.x = lerpf(offset.x, target_x, 1.0 - exp(-17.0 * dt))
-
+	_step_rotation(dt)
 	if path.is_split(distance):
 		if branch == 0:
-			branch = path.split_choice(distance, offset.x, selected_side)
+			var side := FlightPath.sector_vector(roll_position).x
+			branch = path.split_choice(distance, side * 4.0, 1)
 			route_message = "←  FAILLE" if branch < 0 else "ORBITALE  →"
 			route_time = 1.6
 	else:
 		branch = 0
 	path.sample(distance, branch, ship_path)
-	if shot_cooldown <= 0.0:
-		_auto_fire()
-	_step_pulses(dt)
 	_step_entities(previous)
 
 
 func _obstacle_ahead(reach: float) -> bool:
+	var wall_origin := FlightPath.ROW_DISTANCE * FlightPath.FIRST_WALL_ROW
 	var spacing := FlightPath.ROW_DISTANCE * FlightPath.OBSTACLE_ROWS
-	var first := floori(distance / spacing) + 1
-	var last := floori((distance + reach) / spacing)
+	var front := distance + FlightPath.WALL_HALF_DEPTH
+	var first := maxi(0, floori((front - wall_origin) / spacing) + 1)
+	var last := floori((front + reach - wall_origin) / spacing)
 	for wave in range(first, last + 1):
-		var row := wave * FlightPath.OBSTACLE_ROWS
-		path.obstacle(row, branch if branch != 0 else selected_side, next_obstacle)
-		if next_obstacle.type != FlightPath.NONE and not consumed.has(_entity_key(row, next_obstacle.branch, false)):
+		var row := FlightPath.FIRST_WALL_ROW + wave * FlightPath.OBSTACLE_ROWS
+		var look_branch := branch
+		if look_branch == 0 and path.has_separate_entities(row * FlightPath.ROW_DISTANCE):
+			look_branch = path.split_choice(distance, FlightPath.sector_vector(roll_position).x * 4.0, 1)
+		path.obstacle(row, look_branch, next_obstacle)
+		if next_obstacle.type == FlightPath.WALL:
 			return true
 	return false
 
 
-func _auto_fire() -> void:
-	if not _obstacle_ahead(120.0) or next_obstacle.type != FlightPath.DESTRUCTIBLE:
-		return
-	if next_obstacle.distance - distance < 2.0 or absf(next_obstacle.x - offset.x) >= next_obstacle.half_width - 0.25:
-		return
-	var target := _entity_key(roundi(next_obstacle.distance / FlightPath.ROW_DISTANCE), next_obstacle.branch, false)
-	if target != last_shot_target:
-		last_shot_target = target
-		_fire()
-
-
-func _fire() -> void:
-	for pulse in pulses:
-		if not pulse.active:
-			pulse.active = true
-			pulse.distance = distance + 1.5
-			pulse.offset = offset + Vector2(0.0, 0.10)
-			pulse.branch = branch
-			shot_cooldown = 0.20
-			audio.cue(RaceAudio.FIRE)
-			return
-
-
-func _pulse_side(pulse: Pulse) -> int:
-	if not path.is_split(pulse.distance):
-		return 0
-	if pulse.branch != 0:
-		return pulse.branch
-	if branch != 0 and path.section(distance) == path.section(pulse.distance):
-		return branch
-	return path.split_choice(pulse.distance, pulse.offset.x, selected_side)
-
-
-func _step_pulses(dt: float) -> void:
-	for pulse in pulses:
-		if not pulse.active:
-			continue
-		var previous := pulse.distance
-		pulse.distance += (speed + 138.0) * dt
-		if pulse.distance - distance > 133.0:
-			pulse.active = false
-			continue
-		var lane := _pulse_side(pulse)
-		for row in range(maxi(0, floori(previous / FlightPath.ROW_DISTANCE) - 1), floori(pulse.distance / FlightPath.ROW_DISTANCE) + 2):
-			path.obstacle(row, lane, entity)
-			if entity.type == FlightPath.NONE or entity.distance <= previous or entity.distance > pulse.distance:
-				continue
-			var key := _entity_key(row, entity.branch, false)
-			if consumed.has(key) or not _overlaps(pulse.offset, 0.32, entity):
-				continue
-			pulse.active = false
-			var origin := _entity_position(entity)
-			if entity.type == FlightPath.DESTRUCTIBLE:
-				consumed[key] = true
-				objects.burst(origin, 0)
-				_gain(140)
-			else:
-				objects.burst(origin, 3)
-			audio.cue(RaceAudio.HIT)
-			break
-
-
 func _step_entities(previous: float) -> void:
-	for row in range(maxi(0, floori(previous / FlightPath.ROW_DISTANCE) - 1), floori(distance / FlightPath.ROW_DISTANCE) + 2):
+	var first := maxi(0, floori(previous / FlightPath.ROW_DISTANCE))
+	var last := floori((distance + FlightPath.WALL_HALF_DEPTH) / FlightPath.ROW_DISTANCE)
+	for row in range(first, last + 1):
 		path.obstacle(row, branch, entity)
-		if entity.type != FlightPath.NONE and entity.distance > previous and entity.distance <= distance:
-			var key := _entity_key(row, entity.branch, false)
-			if not consumed.has(key) and _overlaps(offset, SHIP_RADIUS, entity):
+		var wall_front := entity.distance - FlightPath.WALL_HALF_DEPTH
+		if entity.type == FlightPath.WALL and wall_front > previous and wall_front <= distance:
+			if entity.covers(roll_position, FlightPath.WALL_MARGIN):
 				if invulnerable <= 0.0:
-					consumed[key] = true
 					_take_hit()
 					if state != State.FLIGHT:
 						return
-			elif not consumed.has(key) and _overlaps(offset, SHIP_RADIUS + 1.05, entity):
-				_gain(45)
-
+			else:
+				_gain(95)
 		path.pickup(row, branch, entity)
 		if entity.type != FlightPath.NONE and entity.distance > previous and entity.distance <= distance:
-			var key := _entity_key(row, entity.branch, true)
-			if not consumed.has(key) and _overlaps(offset, SHIP_RADIUS, entity):
-				consumed[key] = true
+			if absf(wrapf(roll_position - entity.sector, -FlightPath.SECTORS * 0.5, FlightPath.SECTORS * 0.5)) < 0.43:
+				collected[_pickup_key(row, entity.branch)] = true
 				objects.burst(_entity_position(entity), 1 if entity.type == FlightPath.ENERGY else 2)
 				if entity.type == FlightPath.BOOST:
 					_trigger_boost()
@@ -456,11 +414,10 @@ func _step_entities(previous: float) -> void:
 				else:
 					_collect_energy()
 
-	var old_row := floori(previous / FlightPath.ROW_DISTANCE) - 5
-	if old_row >= 0 and distance >= (old_row + 6) * FlightPath.ROW_DISTANCE:
+	var old_row := first - 4
+	if old_row >= 0 and distance >= (first + 1) * FlightPath.ROW_DISTANCE:
 		for lane in [-1, 0, 1]:
-			consumed.erase(_entity_key(old_row, lane, false))
-			consumed.erase(_entity_key(old_row, lane, true))
+			collected.erase(_pickup_key(old_row, lane))
 
 
 func _collect_energy() -> void:
@@ -487,6 +444,7 @@ func _take_hit() -> void:
 	boost = 0.0
 	hit_kick = 0.42
 	invulnerable = 1.05
+	var offset := FlightPath.sector_vector(roll_position) * ship_path.radius_y * FlightPath.FLIGHT_RADIUS
 	objects.burst(Vector3(ship_path.x + offset.x, ship_path.y + offset.y, -distance), 0)
 	if shield <= 0:
 		_finish()
@@ -505,24 +463,27 @@ func _score() -> int:
 	return floori(distance * 1.5) + bonus
 
 
-func _overlaps(p: Vector2, radius: float, item: FlightPath.Entity) -> bool:
-	return absf(p.x - item.x) < radius + item.half_width and absf(p.y - item.y) < radius + item.half_height
-
-
-func _entity_key(row: int, lane: int, item: bool) -> int:
-	return row * 6 + (lane + 1) * 2 + int(item)
+func _pickup_key(row: int, lane: int) -> int:
+	return row * 3 + lane + 1
 
 
 func _entity_position(item: FlightPath.Entity) -> Vector3:
 	path.sample(item.distance, item.branch, scratch_path)
-	return Vector3(scratch_path.x + item.x, scratch_path.y + item.y, -item.distance)
+	var offset := FlightPath.sector_vector(item.sector) * scratch_path.radius_y * FlightPath.FLIGHT_RADIUS
+	return Vector3(scratch_path.x + offset.x, scratch_path.y + offset.y, -item.distance)
 
 
 func _update_hud() -> void:
 	var hint := ""
-	if _obstacle_ahead(speed * 1.85) and next_obstacle.type == FlightPath.SOLID \
-			and signf(next_obstacle.x) == selected_side:
-		hint = "PASSAGE LIBRE  →" if selected_side < 0 else "←  PASSAGE LIBRE"
+	var wall_ahead := _obstacle_ahead(speed * 2.45)
+	if wall_ahead:
+		var correction := FlightPath.safe_turn(target_turn, next_obstacle)
+		if correction == 0:
+			hint = "PASSAGE LIBRE"
+		else:
+			var count := absi(correction)
+			var direction := "À DROITE  →" if correction > 0 else "←  À GAUCHE"
+			hint = "%d CRAN%s  %s" % [count, "S" if count > 1 else "", direction]
 	elif boost > 0.0:
 		hint = "SURVITESSE"
 	elif route_time > 0.0:
@@ -530,7 +491,8 @@ func _update_hud() -> void:
 	elif branch == 0 and path.is_split(distance + 115.0):
 		hint = "←  FAILLE  /  ORBITALE  →"
 	var charge := boost / BOOST_TIME if boost > 0.0 else stored_cells / 3.0
-	hud.update_run(speed * 3.6, _score(), shield / float(MAX_SHIELD), charge, distance, hint, combo, boost > 0.0, selected_side)
+	hud.update_run(speed * 3.6, _score(), shield / float(MAX_SHIELD), charge, distance, hint, combo, boost > 0.0)
+	hud.update_wall(next_obstacle.sector, next_obstacle.span if wall_ahead else 0, target_turn)
 
 
 func _draw_world(dt: float) -> void:
@@ -541,34 +503,32 @@ func _draw_world(dt: float) -> void:
 		render_distance += sin(ambient_clock * 0.64) * 2.0
 	path.sample(render_distance, branch, ship_path)
 	track.update_track(render_distance, branch)
-	var render_offset := offset
+	var render_offset := Vector2(0, -ship_path.radius_y * FlightPath.FLIGHT_RADIUS)
+	var roll := roll_position
 	if state == State.MENU:
+		roll = sin(ambient_clock * 0.64) * 0.58
 		render_offset = Vector2(1.4 + sin(ambient_clock * 1.05) * 0.38, 0.74 + sin(ambient_clock * 1.6) * 0.21)
-	ship.position = Vector3(ship_path.x + render_offset.x, ship_path.y + render_offset.y, -render_distance)
-	path.sample(render_distance + 9.0, branch, scratch_path)
-	ship.rotation.y = -atan2(scratch_path.x - ship_path.x, 9.0)
-	ship.rotation.x = atan2(scratch_path.y - ship_path.y, 9.0)
+	var center := Vector3(ship_path.x, ship_path.y, -render_distance)
+	var rotation := Basis(Vector3.BACK, -roll * FlightPath.SECTOR_ANGLE)
+	course.transform = Transform3D(rotation, center - rotation * center)
+	ship.position = center + Vector3(render_offset.x, render_offset.y, 0)
 	var ship_alive := state != State.RESULTS and (invulnerable < 0.85 or int(ambient_clock * 33.0) % 2 == 0)
-	ship.animate(dt, 1.0 if boost > 0.0 else clampf(speed / 170.0, 0.42, 0.92), steer, shot_cooldown > 0.096, ship_alive)
+	ship.animate(dt, 1.0 if boost > 0.0 else clampf(speed / 170.0, 0.42, 0.92), Vector2.ZERO, false, ship_alive)
 	_update_camera(render_distance, render_offset, dt)
 	_draw_entities(render_distance)
-	objects.begin_pulses()
-	for pulse in pulses:
-		if pulse.active:
-			path.sample(pulse.distance, _pulse_side(pulse), scratch_path)
-			objects.put_pulse(Vector3(scratch_path.x + pulse.offset.x, scratch_path.y + pulse.offset.y, -pulse.distance))
-	objects.end_pulses()
-	objects.advance(dt, render_distance, speed, boost > 0.0, state == State.FLIGHT, camera.position)
+	objects.advance(dt, render_distance, speed, boost > 0.0, state == State.FLIGHT, course.to_local(camera.position))
 
 
 func _update_camera(where: float, relative_ship: Vector2, dt: float) -> void:
 	path.sample(where - 11.5, branch, camera_path)
 	path.sample(where + 28.0, branch, aim_path)
 	var shake := hit_kick * hit_kick * 2.5
-	var base := Vector3(camera_path.x, camera_path.y + 3.15, -where + 11.5)
+	var base := course.transform * Vector3(camera_path.x, camera_path.y, -where + 11.5)
+	base.y += 3.15
 	base.x += relative_ship.x * 0.58 + sin(ambient_clock * 83.0) * shake
 	base.y += relative_ship.y * 0.55 + cos(ambient_clock * 75.0) * shake
-	var target := Vector3(lerpf(ship_path.x, aim_path.x, 0.48), lerpf(ship_path.y, aim_path.y, 0.40) + 0.78, -where - 26.0)
+	var ahead := course.transform * Vector3(aim_path.x, aim_path.y, -where - 26.0)
+	var target := Vector3(lerpf(ship_path.x, ahead.x, 0.42), lerpf(ship_path.y, ahead.y, 0.36) + 0.75, ahead.z)
 	target.x += relative_ship.x * 0.24
 	target.y += relative_ship.y * 0.20
 	if state == State.MENU:
@@ -598,9 +558,7 @@ func _draw_entities(where: float) -> void:
 
 
 func _draw_row(row: int, lane: int, skip_common := false) -> void:
-	path.obstacle(row, lane, entity)
-	if entity.type != FlightPath.NONE and (not skip_common or entity.branch != 0) and not consumed.has(_entity_key(row, entity.branch, false)):
-		objects.put_entity(entity.type, _entity_position(entity), Vector2(entity.half_width, entity.half_height), row, ambient_clock)
 	path.pickup(row, lane, entity)
-	if entity.type != FlightPath.NONE and (not skip_common or entity.branch != 0) and not consumed.has(_entity_key(row, entity.branch, true)):
-		objects.put_entity(entity.type, _entity_position(entity), Vector2(entity.half_width, entity.half_height), row, ambient_clock)
+	if entity.type != FlightPath.NONE and (not skip_common or entity.branch != 0) \
+			and not collected.has(_pickup_key(row, entity.branch)):
+		objects.put_pickup(entity.type, _entity_position(entity), row, ambient_clock)

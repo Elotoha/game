@@ -281,6 +281,99 @@ def additional_score(tempo, breaks):
     return np.tanh(0.87 * (drums + bass_track + harmony)) * 0.98
 
 
+def race_kick(hard):
+    time = seconds(0.40 if hard else 0.24)
+    phase = TAU * (46 * time + 3.9 * (1 - np.exp(-time / 0.023)))
+    decay = 0.12 if hard else 0.058
+    body = np.tanh(4.0 * np.sin(phase) * np.exp(-time / decay))
+    click = 0.22 * high_noise(time) * envelope(time, 0.0007, 0.008)
+    return (body + click) * np.minimum(time / 0.001, 1) * taper(time, 0.041)
+
+
+def race_bass(note, duration, bite):
+    time = seconds(duration)
+    pitch = hz(note)
+    phase = TAU * pitch * time
+    cutoff = 0.47 + bite * 0.35 + 0.11 * sine(5.1, time)
+    detuned = sum((np.sin(phase * harmonic + 0.22 * sine(8, time))
+                   + np.sin(phase * harmonic * 1.014 + 0.8))
+                  * cutoff ** (harmonic - 1) / harmonic for harmonic in range(1, 13))
+    grind = np.sin(phase * 2.0 + 2.3 * np.sin(phase * 3.0) * np.exp(-time / 0.18))
+    body = 0.40 * np.sin(phase) + 0.60 * np.tanh(2.3 * detuned + grind * bite * 0.58)
+    return body * envelope(time, 0.006, 0.46) * taper(time, 0.025)
+
+
+def rave_stab(note, duration):
+    time = seconds(duration)
+    pitch = hz(note)
+    phase = TAU * pitch * time
+    edge = 2.6 * sine(pitch * 1.499, time) * np.exp(-time / 0.093)
+    signal = np.sin(phase + edge) + 0.34 * sine(pitch * 2.007, time) + 0.24 * sine(pitch * 2.997, time)
+    return np.tanh(2.2 * signal) * envelope(time, 0.003, 0.108) * taper(time, 0.024)
+
+
+def race_score(tempo, hard):
+    """Produce hard techno or fast drum and bass with drums and bass up front."""
+    step = 60 / tempo / 4
+    bars = 28
+    drums = np.zeros((round(bars * 16 * step * SAMPLE_RATE), 2), dtype=np.float32)
+    bass_track = np.zeros_like(drums)
+    texture = np.zeros_like(drums)
+    hit = race_kick(hard)
+    snare_hit = np.tanh(3.2 * snare())
+    snare_ghost = snare(fill=True)
+    closed_hat, open_hat = hat(), hat(open_hat=True)
+    kicks = []
+    breaks = ((0, 6, 10.1), (0, 5.5, 10, 14), (0, 7, 10), (0, 6, 10, 15.1))
+    roots = (30, 30, 33, 28) if hard else (29, 29, 32, 27)
+
+    for bar in range(bars):
+        start = bar * 16 * step
+        root = roots[(bar // 2) % 4]
+        buildup = bar in (7, 15, 23)
+        accent = (bar // 4) % 2 == 0
+        kick_pattern = (0, 4, 8, 12) if hard else breaks[bar % 4]
+        for index in kick_pattern:
+            at = start + step * index
+            mix(drums, hit, at, 0.68 if index == 0 else 0.56)
+            kicks.append(at)
+        for index in (4, 12):
+            mix(drums, snare_hit, start + step * index, 0.28 if hard else 0.51, 0.07)
+        for index in (3.4, 9.15, 11.6, 15.2):
+            mix(drums, snare_ghost, start + step * index, 0.20 if not hard else 0.13, -0.21)
+        if buildup:
+            for index in (12.7, 13.4, 14.0, 14.5, 15.0, 15.5):
+                mix(drums, snare_hit, start + step * index, 0.12 + (index - 12) * 0.051)
+        for index in (0, 1.6, 2, 3, 5, 6, 7.5, 8, 10, 11.3, 13, 14, 15.25):
+            open_voice = index in (2, 6, 10, 14)
+            mix(drums, open_hat if open_voice else closed_hat, start + index * step,
+                0.24 if open_voice else 0.14, 0.38 if index % 2 == 0 else -0.41)
+
+        if hard:
+            bass_pattern = ((1.85, 1.9, 0), (5.7, 2.1, 0), (9.8, 1.9, 0), (13.7, 2.05, 12 if accent else 0))
+        else:
+            bass_pattern = ((0, 3.8, 0), (4.65, 1.65, 12), (7.0, 2.1, 0), (10.4, 2.65, 0), (14.2, 1.75, 7))
+        for position, length, shift in bass_pattern:
+            voice = race_bass(root + shift, step * length, 0.82 if accent else 0.59)
+            mix(bass_track, voice, start + position * step, 0.53)
+
+        synth_pattern = (2.7, 7.8, 10.4, 14.5) if accent else (1.3, 6.3, 9.6, 12.7)
+        for index, position in enumerate(synth_pattern):
+            note = root + 24 + (7 if index % 3 == 2 else 0)
+            voice = rave_stab(note, step * 2.75)
+            at = start + position * step
+            pan = -0.42 if index % 2 == 0 else 0.42
+            mix(texture, voice, at, 0.19 if hard else 0.145, pan)
+            mix(texture, voice, at + 2.5 * step, 0.043, -pan)
+        if buildup:
+            time = seconds(step * 8)
+            rise = high_noise(time) * np.power(time / time[-1], 2) * taper(time, 0.020)
+            mix(texture, rise, start + step * 8, 0.44)
+
+    duck(bass_track, kicks)
+    return np.tanh(1.37 * (drums + bass_track + texture)) * 0.61
+
+
 def laser():
     time = seconds(0.135)
     phase = TAU * (280 * time + 24 * (1 - np.exp(-time / 0.026)))
@@ -350,16 +443,23 @@ def encode_score(filename, title, signal):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--additional-only", action="store_true", help="keep the original track and effects")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--additional-only", action="store_true", help="render the 1.1.0 tracks only")
+    selection.add_argument("--race-only", action="store_true", help="render the current racing tracks only")
     args = parser.parse_args()
     DESTINATION.mkdir(parents=True, exist_ok=True)
-    if not args.additional_only:
+    if not args.additional_only and not args.race_only:
         encode_score("redshift_relay.ogg", "Redshift Relay", score())
         for name, effect in (("fire", laser), ("hit", impact), ("pickup", pickup),
                              ("boost", boost), ("crash", crash)):
             wav(DESTINATION / f"{name}.wav", effect())
-    encode_score("ion_rush.ogg", "Ion Rush", additional_score(148, breaks=False))
-    encode_score("pulsar_drift.ogg", "Pulsar Drift", additional_score(166, breaks=True))
+    if not args.race_only:
+        encode_score("ion_rush.ogg", "Ion Rush", additional_score(148, breaks=False))
+        encode_score("pulsar_drift.ogg", "Pulsar Drift", additional_score(166, breaks=True))
+    if not args.additional_only:
+        RNG.bit_generator.state = np.random.default_rng(6229).bit_generator.state
+        encode_score("redline_impact.ogg", "Redline Impact", race_score(188, hard=False))
+        encode_score("blackout_engine.ogg", "Blackout Engine", race_score(158, hard=True))
 
 
 if __name__ == "__main__":

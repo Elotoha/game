@@ -6,7 +6,7 @@ const SHARDS := 100
 const STREAKS := 44
 const MINT := Color("4af6ce")
 const ORANGE := Color("ff8456")
-const GOLD := Color("ffd377")
+const LIME := Color("c4ff61")
 const ICE := Color("dffdf5")
 
 class Spark:
@@ -18,13 +18,11 @@ class Spark:
 	var color := Color.WHITE
 
 var pools: Array[MultiMesh] = []
-var counts := PackedInt32Array([0, 0, 0, 0, 0])
-var beams: MultiMesh
+var counts := PackedInt32Array([0, 0, 0, 0])
 var spark_mesh: MultiMesh
 var streak_mesh: MultiMesh
 var sparks: Array[Spark] = []
 var spark_cursor := 0
-var pulse_count := 0
 var mesh_material: StandardMaterial3D
 var rng := RandomNumberGenerator.new()
 var streak_positions := PackedVector3Array()
@@ -38,12 +36,9 @@ func _ready() -> void:
 	mesh_material.vertex_color_use_as_albedo = true
 	mesh_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	rng.seed = 386123672
-	pools.resize(5)
-	pools[FlightPath.DESTRUCTIBLE] = _pool(_hazard(false), 24)
-	pools[FlightPath.SOLID] = _pool(_hazard(true), 24)
+	pools.resize(counts.size())
 	pools[FlightPath.ENERGY] = _pool(_energy(), 24)
 	pools[FlightPath.BOOST] = _pool(_boost(), 24)
-	beams = _pool(_box(Vector3(0.085, 0.09, 1.48), ICE, MINT), 36)
 	spark_mesh = _pool(_box(Vector3.ONE, Color.WHITE, Color("b4c9ff")), SHARDS, true)
 	streak_mesh = _pool(_box(Vector3.ONE, Color.WHITE, Color("a8bad8")), STREAKS, true)
 	for i in SHARDS:
@@ -76,15 +71,15 @@ func begin_entities() -> void:
 	counts.fill(0)
 
 
-func put_entity(kind: int, at: Vector3, half: Vector2, row: int, time: float) -> void:
+func put_pickup(kind: int, at: Vector3, row: int, time: float) -> void:
 	var pool := pools[kind]
 	var current := counts[kind]
 	if current >= pool.instance_count:
 		return
-	var transform_basis := Basis.from_scale(Vector3(half.x, half.y, 1.0))
+	var transform_basis := Basis.IDENTITY
 	if kind == FlightPath.ENERGY:
 		transform_basis = transform_basis * Basis(Vector3.UP, time * 2.9 + row)
-		at.y += sin(time * 5.2 + row) * half.y * 0.12
+		at.y += sin(time * 5.2 + row) * 0.12
 	elif kind == FlightPath.BOOST:
 		transform_basis = transform_basis * Basis(Vector3.BACK, sin(time * 2.5 + row) * 0.13)
 	pool.set_instance_transform(current, Transform3D(transform_basis, at))
@@ -92,24 +87,8 @@ func put_entity(kind: int, at: Vector3, half: Vector2, row: int, time: float) ->
 
 
 func end_entities() -> void:
-	for kind in range(1, pools.size()):
+	for kind in [FlightPath.ENERGY, FlightPath.BOOST]:
 		pools[kind].visible_instance_count = counts[kind]
-
-
-func begin_pulses() -> void:
-	pulse_count = 0
-
-
-func put_pulse(at: Vector3) -> void:
-	if pulse_count + 2 > beams.instance_count:
-		return
-	beams.set_instance_transform(pulse_count, Transform3D(Basis.IDENTITY, at + Vector3(-0.43, 0.0, 0.0)))
-	beams.set_instance_transform(pulse_count + 1, Transform3D(Basis.IDENTITY, at + Vector3(0.43, 0.0, 0.0)))
-	pulse_count += 2
-
-
-func end_pulses() -> void:
-	beams.visible_instance_count = pulse_count
 
 
 func clear_effects() -> void:
@@ -120,9 +99,8 @@ func clear_effects() -> void:
 
 
 func burst(at: Vector3, kind: int) -> void:
-	var primary: Color = [ORANGE, MINT, GOLD, ORANGE][kind]
-	var pieces := 8 if kind == 3 else 24
-	for i in pieces:
+	var primary: Color = [ORANGE, MINT, LIME][kind]
+	for i in 24:
 		var particle := sparks[spark_cursor]
 		spark_cursor = (spark_cursor + 1) % SHARDS
 		particle.position = at
@@ -164,32 +142,6 @@ func advance(dt: float, distance: float, speed: float, boosted: bool, racing: bo
 	streak_mesh.visible_instance_count = amount
 
 
-func _hazard(solid: bool) -> ArrayMesh:
-	var surf := SurfaceTool.new()
-	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var armor := Color("30314b") if solid else Color("5b2338")
-	var face := Color("252239") if solid else Color("311e34")
-	var trim := GOLD if solid else ORANGE
-	var front := _corners(1.0, 1.0, 0.60, 0.21)
-	var inner := _corners(0.76, 0.72, 0.69, 0.18)
-	var back := _corners(0.93, 0.90, -0.72, 0.20)
-	for i in 8:
-		var k := (i + 1) % 8
-		_quad(surf, front[i], back[i], back[k], front[k], armor.darkened(0.22 + float(i % 3) * 0.10))
-		_quad(surf, inner[i], front[i], front[k], inner[k], armor.lightened(0.12 if i % 2 == 0 else 0.0))
-		_tri(surf, Vector3(0, 0, 0.69), inner[i], inner[k], face)
-		_tri(surf, Vector3(0, 0, -0.72), back[i], back[k], armor.darkened(0.28))
-		if i % 2 == 0:
-			_strip(surf, front[i].lerp(inner[i], 0.38) + Vector3.BACK * 0.014, front[k].lerp(inner[k], 0.38) + Vector3.BACK * 0.014, 0.045, trim)
-	if solid:
-		for x in [-0.37, 0.0, 0.37]:
-			_strip(surf, Vector3(x - 0.11, -0.26, 0.71), Vector3(x + 0.11, 0.26, 0.71), 0.095, trim)
-	else:
-		for direction in [-1.0, 1.0]:
-			_strip(surf, Vector3(-0.39, -0.35 * direction, 0.71), Vector3(0.39, 0.35 * direction, 0.71), 0.07, trim)
-	return surf.commit()
-
-
 func _energy() -> ArrayMesh:
 	var surf := SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -207,15 +159,19 @@ func _energy() -> ArrayMesh:
 func _boost() -> ArrayMesh:
 	var surf := SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var border := _corners(0.91, 0.91, 0.14, 0.41)
-	var inset := _corners(0.68, 0.68, 0.17, 0.30)
-	for i in 8:
-		var k := (i + 1) % 8
-		_quad(surf, border[i], border[k], inset[k], inset[i], GOLD if i % 2 == 0 else Color("ed7951"))
-		_quad(surf, border[i], border[i] - Vector3.BACK * 0.44, border[k] - Vector3.BACK * 0.44, border[k], Color("633a47"))
-	for y in [-0.26, 0.14]:
-		_strip(surf, Vector3(-0.43, y, 0.14), Vector3(0.0, y + 0.27, 0.14), 0.105, ICE)
-		_strip(surf, Vector3(0.0, y + 0.27, 0.14), Vector3(0.43, y, 0.14), 0.105, ICE)
+	for facet in 16:
+		var a2 := Vector2.from_angle(facet * TAU / 16.0)
+		var b2 := Vector2.from_angle((facet + 1) * TAU / 16.0)
+		var a := Vector3(a2.x, a2.y, 0.20)
+		var b := Vector3(b2.x, b2.y, 0.20)
+		var inner_a := Vector3(a.x * 0.79, a.y * 0.79, a.z)
+		var inner_b := Vector3(b.x * 0.79, b.y * 0.79, b.z)
+		var depth := Vector3.FORWARD * 0.41
+		_quad(surf, a, b, inner_b, inner_a, LIME if facet % 4 < 3 else ICE)
+		_quad(surf, a, b, b + depth, a + depth, Color("407433"))
+	for y in [-0.39, -0.08, 0.23]:
+		_strip(surf, Vector3(-0.43, y, 0.21), Vector3(0.0, y + 0.23, 0.21), 0.095, LIME)
+		_strip(surf, Vector3(0.0, y + 0.23, 0.21), Vector3(0.43, y, 0.21), 0.095, LIME)
 	return surf.commit()
 
 
@@ -235,13 +191,6 @@ func _box(extent: Vector3, light: Color, dark: Color) -> ArrayMesh:
 	_quad(surf, c, d, d - depth, c - depth, light)
 	_quad(surf, d, a, a - depth, d - depth, dark)
 	return surf.commit()
-
-
-func _corners(x: float, y: float, z: float, bevel: float) -> PackedVector3Array:
-	return PackedVector3Array([
-		Vector3(-x + bevel, -y, z), Vector3(x - bevel, -y, z), Vector3(x, -y + bevel, z), Vector3(x, y - bevel, z),
-		Vector3(x - bevel, y, z), Vector3(-x + bevel, y, z), Vector3(-x, y - bevel, z), Vector3(-x, -y + bevel, z),
-	])
 
 
 func _strip(surface: SurfaceTool, a: Vector3, b: Vector3, width: float, color: Color) -> void:

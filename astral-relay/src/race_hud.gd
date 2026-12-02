@@ -10,6 +10,7 @@ signal menu_requested
 enum Screen { MENU, RUN, PAUSE, RESULT }
 
 const DISPLAY_FONT = preload("res://assets/fonts/OpenSans-ExtraBoldItalic-Latin.ttf")
+const FlightPath = preload("res://src/flight_path.gd")
 const WHITE := Color("f7f4e9")
 const TEAL := Color("61f4e3")
 const ORANGE := Color("ffae71")
@@ -43,7 +44,9 @@ var _boost := 0.0
 var _route_hint := ""
 var _combo := 1
 var _boost_active := false
-var _selected_side := -1
+var _wall_sector := 0
+var _wall_span := 0
+var _turn := 0
 var _muted := false
 var _external_music := false
 var _new_best := false
@@ -121,7 +124,7 @@ func set_external_music(external: bool) -> void:
 
 
 func update_run(speed: float, score: int, shield: float, boost: float, distance_m: float,
-		route_hint: String, combo: int, boost_active: bool, selected_side: int) -> void:
+		route_hint: String, combo: int, boost_active: bool) -> void:
 	_speed = speed
 	_score = score
 	_shield = clampf(shield, 0.0, 1.0)
@@ -130,8 +133,13 @@ func update_run(speed: float, score: int, shield: float, boost: float, distance_
 	_route_hint = route_hint
 	_combo = combo
 	_boost_active = boost_active
-	_selected_side = selected_side
 	_redraw_pending = true
+
+
+func update_wall(sector: int, span: int, turn: int) -> void:
+	_wall_sector = sector
+	_wall_span = span
+	_turn = turn
 
 
 func _process(delta: float) -> void:
@@ -287,7 +295,7 @@ func _draw_menu() -> void:
 	_text(_position(origin, Vector2(54, 6)), "COURSE SPATIALE  ·  " + version, 15, TEAL)
 	_text(_position(origin, Vector2(-7, 106)), "ASTRAL", 107, WHITE, true)
 	_text(_position(origin, Vector2(-7, 196)), "RELAY", 107, TEAL, true)
-	_text(_position(origin, Vector2(1, 241)), "Deux commandes, à pleine vitesse.", 21, WHITE)
+	_text(_position(origin, Vector2(1, 241)), "Faites tourner le tunnel à pleine vitesse.", 21, WHITE)
 	var record_position := _position(origin, Vector2(3, 404))
 	_surface.draw_line(record_position, record_position + Vector2(254 * _scale, 0), LINE, _scale)
 	_text(record_position + Vector2(0, 28 * _scale), "RECORD", 14, MUTED)
@@ -307,14 +315,14 @@ func _draw_mark(at: Vector2) -> void:
 func _draw_control_guide(origin: Vector2) -> void:
 	var body := _rect(origin, Rect2(0, 0, 268, 122))
 	_draw_panel(body, Color(0.033, 0.06, 0.14, 0.88))
-	_text(_position(origin, Vector2(20, 28)), "TOUCHEZ UN CÔTÉ", 15, WHITE, true)
+	_text(_position(origin, Vector2(20, 28)), "TOUCHEZ POUR TOURNER", 15, WHITE, true)
 	var map := _rect(origin, Rect2(20, 40, 228, 44))
 	_surface.draw_rect(map, Color(0.12, 0.18, 0.27, 0.72))
 	var middle := map.get_center()
 	_surface.draw_line(Vector2(middle.x, map.position.y), Vector2(middle.x, map.end.y), LINE, _scale)
-	_draw_arrow(middle - Vector2(map.size.x * 0.25, 0), Vector2.LEFT, 16.0, TEAL)
-	_draw_arrow(middle + Vector2(map.size.x * 0.25, 0), Vector2.RIGHT, 16.0, TEAL)
-	_text(_position(origin, Vector2(20, 105)), "TIR AUTOMATIQUE", 12, MUTED)
+	_draw_turn_arrow(middle - Vector2(map.size.x * 0.25, 0), -1, 13.0, TEAL)
+	_draw_turn_arrow(middle + Vector2(map.size.x * 0.25, 0), 1, 13.0, TEAL)
+	_text(_position(origin, Vector2(20, 105)), "30° PAR TOUCHE · MAINTIEN POSSIBLE", 11, MUTED)
 
 
 func _draw_run() -> void:
@@ -339,7 +347,10 @@ func _draw_run() -> void:
 		TEAL if _shield > 0.35 else ORANGE)
 	_draw_meter(_position(middle, Vector2(13, 7)), "TURBO", _boost,
 		1 if _boost_active else 3, ORANGE)
-	if not _route_hint.is_empty():
+	if _wall_span > 0:
+		_draw_wall_map(_position(middle, Vector2(-85, 79)))
+		_draw_route_hint(_position(middle, Vector2(36, 85)))
+	elif not _route_hint.is_empty():
 		_draw_route_hint(_position(middle, Vector2(0, 91)))
 	_draw_touch_hints(size)
 
@@ -366,19 +377,40 @@ func _draw_route_hint(origin: Vector2) -> void:
 	var box := Rect2(origin.x - width * 0.5 - padding, origin.y - 25 * _scale,
 		width + padding * 2.0, (36.0 + (lines.size() - 1) * 23.0) * _scale)
 	_surface.draw_rect(box, Color(0.035, 0.065, 0.15, 0.89))
-	_surface.draw_line(box.position, Vector2(box.end.x, box.position.y), Color(TEAL, 0.48), _scale)
+	var accent := ORANGE if _route_hint.contains("CRAN") else TEAL
+	_surface.draw_line(box.position, Vector2(box.end.x, box.position.y), Color(accent, 0.74), _scale)
 	for index in range(lines.size()):
-		_text(_position(origin, Vector2(0, index * 23.0)), lines[index], 16, WHITE, false, 0.5)
+		_text(_position(origin, Vector2(0, index * 23.0)), lines[index], 16, accent, false, 0.5)
+
+
+func _draw_wall_map(at: Vector2) -> void:
+	_surface.draw_circle(at, 28 * _scale, Color(0.035, 0.065, 0.15, 0.9), true, -1.0, true)
+	for index in FlightPath.SECTORS:
+		var blocked := posmod(index - _wall_sector, FlightPath.SECTORS) < _wall_span
+		var theta := PI * 0.5 - (index - _turn) * FlightPath.SECTOR_ANGLE
+		_surface.draw_arc(at, 19.0 * _scale, theta - 0.20, theta + 0.20, 5,
+			ORANGE if blocked else TEAL.darkened(0.32), 4.0 * _scale, true)
+	_surface.draw_colored_polygon(PackedVector2Array([
+		_position(at, Vector2(0, 11)), _position(at, Vector2(-4, 17)), _position(at, Vector2(4, 17))]), WHITE)
 
 
 func _draw_touch_hints(size: Vector2) -> void:
 	var tone := Color(WHITE, lerpf(0.70, 0.33, smoothstep(70.0, 350.0, _distance)))
-	var selected := Color(TEAL, 0.75)
 	var vertical_base := size.y * 0.64
 	var left := Vector2(_safe.position.x + 24 * _scale, vertical_base)
 	var right := Vector2(_safe.end.x - 24 * _scale, vertical_base)
-	_draw_arrow(left, Vector2.LEFT, 20, selected if _selected_side < 0 else tone)
-	_draw_arrow(right, Vector2.RIGHT, 20, selected if _selected_side > 0 else tone)
+	_draw_turn_arrow(left, -1, 18, tone)
+	_draw_turn_arrow(right, 1, 18, tone)
+
+
+func _draw_turn_arrow(at: Vector2, direction: int, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for index in range(13):
+		var angle := lerpf(3.35, 5.85, index / 12.0)
+		points.append(at + Vector2(cos(angle) * direction, sin(angle)) * radius * _scale)
+	_surface.draw_polyline(points, color, maxf(1.0, 1.8 * _scale), true)
+	var tangent := (points[12] - points[11]).normalized()
+	_draw_arrow(points[12] - tangent * radius * 0.23 * _scale, tangent, radius * 0.55, color)
 
 
 func _draw_arrow(at: Vector2, direction: Vector2, length: float, color: Color) -> void:
