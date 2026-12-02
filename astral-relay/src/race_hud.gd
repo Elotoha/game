@@ -320,14 +320,15 @@ func _draw_mark(at: Vector2) -> void:
 func _draw_control_guide(origin: Vector2) -> void:
 	var body := _rect(origin, Rect2(0, 0, 268, 122))
 	_draw_panel(body, Color(0.033, 0.06, 0.14, 0.88))
-	_text(_position(origin, Vector2(20, 28)), "MAINTENEZ POUR TOURNER", 15, WHITE, true)
+	_text(_position(origin, Vector2(20, 28)), "GLISSEZ POUR TOURNER", 15, WHITE, true)
 	var map := _rect(origin, Rect2(20, 40, 228, 44))
 	_surface.draw_rect(map, Color(0.12, 0.18, 0.27, 0.72))
 	var middle := map.get_center()
-	_surface.draw_line(Vector2(middle.x, map.position.y), Vector2(middle.x, map.end.y), LINE, _scale)
-	_draw_turn_arrow(middle - Vector2(map.size.x * 0.25, 0), -1, 13.0, TEAL)
-	_draw_turn_arrow(middle + Vector2(map.size.x * 0.25, 0), 1, 13.0, TEAL)
-	_text(_position(origin, Vector2(20, 105)), "RELÂCHEZ POUR FREINER", 12, MUTED)
+	_surface.draw_line(middle - Vector2(64, 0) * _scale, middle + Vector2(64, 0) * _scale, LINE, 1.5 * _scale, true)
+	_surface.draw_circle(middle, 4.0 * _scale, WHITE, true, -1.0, true)
+	_draw_arrow(middle - Vector2(65, 0) * _scale, Vector2.LEFT, 14.0, TEAL)
+	_draw_arrow(middle + Vector2(65, 0) * _scale, Vector2.RIGHT, 14.0, TEAL)
+	_text(_position(origin, Vector2(20, 105)), "AMPLITUDE DU GESTE = VITESSE", 11, MUTED)
 
 
 func _draw_run() -> void:
@@ -357,7 +358,10 @@ func _draw_run() -> void:
 		_draw_route_hint(_position(middle, Vector2(36, 85)))
 	elif not _route_hint.is_empty():
 		_draw_route_hint(_position(middle, Vector2(0, 91)))
-	_draw_touch_hints(size)
+	if _distance < 220.0:
+		var opacity := 0.68 * (1.0 - smoothstep(85.0, 220.0, _distance))
+		_text(Vector2(size.x * 0.5, _safe.end.y - 12.0 * _scale), "GLISSEZ À GAUCHE OU À DROITE",
+			13, Color(WHITE, opacity), false, 0.5)
 
 
 func _draw_meter(origin: Vector2, caption: String, value: float, count: int, color: Color) -> void:
@@ -397,25 +401,6 @@ func _draw_wall_map(at: Vector2) -> void:
 			ORANGE if blocked else TEAL.darkened(0.32), 4.0 * _scale, true)
 	_surface.draw_colored_polygon(PackedVector2Array([
 		_position(at, Vector2(0, 11)), _position(at, Vector2(-4, 17)), _position(at, Vector2(4, 17))]), WHITE)
-
-
-func _draw_touch_hints(size: Vector2) -> void:
-	var tone := Color(WHITE, lerpf(0.70, 0.33, smoothstep(70.0, 350.0, _distance)))
-	var vertical_base := size.y * 0.64
-	var left := Vector2(_safe.position.x + 24 * _scale, vertical_base)
-	var right := Vector2(_safe.end.x - 24 * _scale, vertical_base)
-	_draw_turn_arrow(left, -1, 18, tone)
-	_draw_turn_arrow(right, 1, 18, tone)
-
-
-func _draw_turn_arrow(at: Vector2, direction: int, radius: float, color: Color) -> void:
-	var points := PackedVector2Array()
-	for index in range(13):
-		var angle := lerpf(3.35, 5.85, index / 12.0)
-		points.append(at + Vector2(cos(angle) * direction, sin(angle)) * radius * _scale)
-	_surface.draw_polyline(points, color, maxf(1.0, 1.8 * _scale), true)
-	var tangent := (points[12] - points[11]).normalized()
-	_draw_arrow(points[12] - tangent * radius * 0.23 * _scale, tangent, radius * 0.55, color)
 
 
 func _draw_arrow(at: Vector2, direction: Vector2, length: float, color: Color) -> void:

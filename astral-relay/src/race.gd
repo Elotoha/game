@@ -19,6 +19,8 @@ const STEP := 1.0 / 120.0
 const TURN_SPEED := 8.6
 const TURN_ACCELERATION := 64.0
 const TURN_BRAKE := 100.0
+const JOYSTICK_TRAVEL := 0.16
+const JOYSTICK_DEAD_ZONE := 0.012
 
 enum State { MENU, FLIGHT, PAUSE, RESULTS }
 
@@ -37,9 +39,11 @@ var scratch_path := FlightPath.Sample.new()
 var entity := FlightPath.Entity.new()
 var next_obstacle := FlightPath.Entity.new()
 var collected := {}
-var touches: Dictionary[int, int] = {}
 var keys: Dictionary[int, int] = {}
-var mouse_turn := 0
+var joystick_touch := -1
+var joystick_mouse := false
+var joystick_origin := 0.0
+var joystick_axis := 0.0
 var state := State.MENU
 var distance := 0.0
 var speed := START_SPEED
@@ -234,19 +238,28 @@ func _notification(what: int) -> void:
 
 
 func _clear_controls() -> void:
-	touches.clear()
 	keys.clear()
-	mouse_turn = 0
+	joystick_touch = -1
+	joystick_mouse = false
+	joystick_axis = 0.0
 	turn_velocity = 0.0
 
 
 func _input(event: InputEvent) -> void:
-	# Receive releases even when the pointer leaves the flight area.
-	if event is InputEventScreenTouch and not event.pressed:
-		touches.erase(event.index)
+	# Keep ownership of a steering gesture as it moves over HUD controls.
+	if event is InputEventScreenDrag and event.index == joystick_touch:
+		_move_joystick(event.position.x)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenTouch and not event.pressed and event.index == joystick_touch:
+		joystick_touch = -1
+		joystick_axis = 0.0
+	elif event is InputEventMouseMotion and joystick_mouse and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_move_joystick(event.position.x)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		if event.device != InputEvent.DEVICE_ID_EMULATION:
-			mouse_turn = 0
+		if joystick_mouse and event.device != InputEvent.DEVICE_ID_EMULATION:
+			joystick_mouse = false
+			joystick_axis = 0.0
 	elif event is InputEventKey and not event.pressed:
 		keys.erase(event.keycode)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
@@ -273,32 +286,35 @@ func _unhandled_input(event: InputEvent) -> void:
 					keys[event.keycode] = -1
 				KEY_RIGHT, KEY_D:
 					keys[event.keycode] = 1
-	if state != State.FLIGHT:
+	if state != State.FLIGHT or joystick_touch >= 0 or joystick_mouse:
 		return
 	if event is InputEventScreenTouch and event.pressed:
-		touches[event.index] = _touch_direction(event.position.x)
-	elif event is InputEventScreenDrag and touches.has(event.index):
-		touches[event.index] = _touch_direction(event.position.x)
+		joystick_touch = event.index
+		joystick_origin = event.position.x
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and event.device != InputEvent.DEVICE_ID_EMULATION:
-		mouse_turn = _touch_direction(event.position.x)
-	elif event is InputEventMouseMotion and mouse_turn != 0:
-		mouse_turn = _touch_direction(event.position.x)
+		joystick_mouse = true
+		joystick_origin = event.position.x
 
 
-func _touch_direction(screen_x: float) -> int:
-	return -1 if screen_x < get_viewport().get_visible_rect().get_center().x else 1
+func _move_joystick(screen_x: float) -> void:
+	var viewport := get_viewport().get_visible_rect()
+	var displacement := screen_x - joystick_origin
+	var dead_zone := maxf(1.0, viewport.size.y * JOYSTICK_DEAD_ZONE)
+	var space := viewport.end.x - joystick_origin if displacement >= 0.0 else joystick_origin - viewport.position.x
+	var travel := maxf(dead_zone * 3.0, minf(viewport.size.y * JOYSTICK_TRAVEL, space))
+	var strength := clampf((absf(displacement) - dead_zone) / (travel - dead_zone), 0.0, 1.0)
+	joystick_axis = signf(displacement) * strength * lerpf(0.65, 1.0, strength)
 
 
 func _step_rotation(dt: float) -> void:
-	var held := mouse_turn
-	for index in touches:
-		held += touches[index]
+	var held := 0
 	for keycode in keys:
 		held += keys[keycode]
-	var direction := signi(held)
-	var acceleration := TURN_BRAKE if direction == 0 or direction * turn_velocity < 0.0 else TURN_ACCELERATION
-	var next_velocity := move_toward(turn_velocity, direction * TURN_SPEED, acceleration * dt)
+	var target_velocity := clampf(joystick_axis + float(signi(held)), -1.0, 1.0) * TURN_SPEED
+	var braking := absf(target_velocity) < absf(turn_velocity) or target_velocity * turn_velocity < 0.0
+	var acceleration := TURN_BRAKE if braking else TURN_ACCELERATION
+	var next_velocity := move_toward(turn_velocity, target_velocity, acceleration * dt)
 	roll_position = wrapf(roll_position + (turn_velocity + next_velocity) * 0.5 * dt,
 		-FlightPath.SECTORS * 0.5, FlightPath.SECTORS * 0.5)
 	turn_velocity = next_velocity

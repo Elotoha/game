@@ -24,12 +24,13 @@ func _run() -> void:
 	game._launch()
 	game._draw_world(0.016)
 	var start_ship: Vector3 = game.ship.position
-	_touch(1, true)
-	for frame in 15:
-		game._step_rotation(game.STEP)
+	_check_joystick(game)
+	game._launch()
+	_hold_turn(1)
+	_rotate_for(game, 15)
 	game._draw_world(0.016)
 	_check(game.roll_position > 0.3 and game.roll_position < 0.8 and game.turn_velocity > 0.0,
-		"Holding a fraction of a second must yield a continuous partial rotation")
+		"A short drag must yield a continuous partial rotation")
 	_check(game.course.basis.is_equal_approx(Basis(Vector3.BACK, -game.roll_position * Rules.SECTOR_ANGLE)),
 		"The tunnel should roll with the integrated angle")
 	_check(game.ship.position.is_equal_approx(start_ship) and game.ship.basis.is_equal_approx(Basis.IDENTITY)
@@ -37,31 +38,26 @@ func _run() -> void:
 	_check_wall_mesh(game)
 
 	var release_position: float = game.roll_position
-	_touch(1, false)
+	_touch(false)
 	game._step_rotation(game.STEP)
 	_check(game.roll_position > release_position and game.turn_velocity < 8.0, "Release should brake with a short coast")
-	for frame in 30:
-		game._step_rotation(game.STEP)
+	_rotate_for(game, 30)
 	var stopped: float = game.roll_position
 	game._step_rotation(game.STEP)
 	_check(game.turn_velocity == 0.0 and game.roll_position == stopped and absf(stopped - roundf(stopped)) > 0.10,
 		"Release must settle at a fractional angle without snapping to a sector")
 
 	var swept := 0.0
-	_touch(-1, true)
+	_hold_turn(-1)
 	for frame in 195:
 		var previous: float = game.roll_position
 		game._step_rotation(game.STEP)
 		swept += wrapf(game.roll_position - previous, -6.0, 6.0)
-	_check(swept < -12.0, "One uninterrupted hold must be able to complete a full revolution")
-	var drag := InputEventScreenDrag.new()
-	drag.index = 1
-	drag.position = root.get_visible_rect().size * Vector2(0.8, 0.5)
-	root.push_input(drag, true)
-	for frame in 25:
-		game._step_rotation(game.STEP)
-	_check(game.turn_velocity > 0.0, "Dragging across the screen should reverse the ongoing rotation")
-	_touch(1, false)
+	_check(swept < -12.0, "Holding an off-center drag must be able to complete a full revolution")
+	_drag(root.get_visible_rect().get_center().x + root.get_visible_rect().size.y * 0.20)
+	_rotate_for(game, 25)
+	_check(game.turn_velocity > 0.0, "Dragging across the contact point should reverse the ongoing rotation")
+	_touch(false)
 
 	game._launch()
 	_fly_to(game, 110.0)
@@ -73,16 +69,17 @@ func _run() -> void:
 
 	game._launch()
 	_fly_to(game, 216.0)
-	_touch(1, true)
+	_hold_turn(1)
 	_fly_to(game, 236.0)
-	_touch(1, false)
+	_touch(false)
 	_fly_to(game, 273.0)
 	_check(game.shield == game.MAX_SHIELD, "A short right hold should clear the first wall")
+	_hold_turn(-1)
 	game._pause()
-	_touch(-1, true)
-	_check(game.touches.is_empty() and game.turn_velocity == 0.0 and game.state == game.State.PAUSE,
-		"Pause must block new steering input")
-	_touch(-1, false)
+	_drag(root.get_visible_rect().size.x * 0.15)
+	_check(game.joystick_touch == -1 and game.joystick_axis == 0.0 and game.turn_velocity == 0.0
+		and game.state == game.State.PAUSE, "Pause must release the joystick even if the finger stays on screen")
+	_touch(false)
 	game._resume()
 
 	game._launch()
@@ -167,11 +164,74 @@ func _check_wall_mesh(game: Node) -> void:
 	_check(inner_vertices > 0 and shell_vertices > 0, "The hazard must be a wall mesh joining the inner lip to the tunnel shell")
 
 
-func _touch(direction: int, pressed: bool) -> void:
+func _check_joystick(game: Node) -> void:
+	var viewport := root.get_visible_rect()
+	var anchor := viewport.size.x * 0.74
+	var short_drag := viewport.size.y * 0.05
+	_touch(true, anchor)
+	_rotate_for(game, 24)
+	_check(game.roll_position == 0.0 and game.turn_velocity == 0.0, "The contact point must start neutral on either side of the screen")
+	_drag(anchor + viewport.size.y * 0.006)
+	_check(game.joystick_axis == 0.0, "Tiny fingertip jitter should remain in the dead zone")
+	_drag(anchor + short_drag)
+	_rotate_for(game, 24)
+	var slow: float = game.turn_velocity
+	_drag(anchor + viewport.size.y * 0.12)
+	_rotate_for(game, 24)
+	var medium: float = game.turn_velocity
+	_drag(anchor + viewport.size.y * 0.22)
+	_rotate_for(game, 24)
+	_check(slow > 0.0 and medium > slow * 1.8 and medium < game.TURN_SPEED
+		and is_equal_approx(game.turn_velocity, game.TURN_SPEED), "Larger drags should produce proportionately faster steering")
+
+	_touch(true, viewport.size.x * 0.3, 2)
+	_drag(viewport.size.x * 0.1, 2)
+	_touch(false, -1.0, 2)
+	_check(game.joystick_touch == 1 and game.joystick_axis == 1.0, "An extra finger must not steal or release the active joystick")
+	_drag(anchor, 1, 0.9)
+	_rotate_for(game, 24)
+	_check(game.joystick_axis == 0.0 and game.turn_velocity == 0.0,
+		"Returning to the original horizontal coordinate must brake, regardless of vertical motion")
+	_touch(false)
+	_drag(anchor + short_drag)
+	_check(game.joystick_axis == 0.0, "A released finger must stop dispatching steering updates")
+
+	_touch(true, viewport.size.x * 0.22)
+	_drag(viewport.size.x * 0.22 - short_drag)
+	_rotate_for(game, 24)
+	_check(is_equal_approx(game.turn_velocity, -slow), "A new contact should re-center the joystick and support equal left precision")
+	_touch(false)
+	_touch(true, viewport.size.x * 0.95)
+	_drag(viewport.end.x - 1.0)
+	_check(game.joystick_axis > 0.93, "A thumb near the edge must still have access to full steering speed")
+	_touch(false)
+
+
+func _rotate_for(game: Node, frames: int) -> void:
+	for frame in frames:
+		game._step_rotation(game.STEP)
+
+
+func _hold_turn(direction: int) -> void:
+	var viewport := root.get_visible_rect()
+	var anchor := viewport.get_center().x
+	_touch(true, anchor)
+	_drag(anchor + viewport.size.y * 0.20 * direction)
+
+
+func _touch(pressed: bool, x: float = -1.0, index: int = 1) -> void:
+	var viewport := root.get_visible_rect()
 	var event := InputEventScreenTouch.new()
-	event.index = 1
-	event.position = root.get_visible_rect().size * Vector2(0.8 if direction > 0 else 0.2, 0.5)
+	event.index = index
+	event.position = Vector2(x if x >= 0.0 else viewport.get_center().x, viewport.get_center().y)
 	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func _drag(x: float, index: int = 1, height: float = 0.5) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = Vector2(x, root.get_visible_rect().size.y * height)
 	root.push_input(event, true)
 
 
@@ -195,7 +255,7 @@ func _check_delayed_reactions(game: Node) -> void:
 			correction = Rules.safe_rotation(game._stopping_turn(), game.next_obstacle)
 		if correction == 0.0:
 			if direction != 0:
-				_touch(direction, false)
+				_touch(false)
 				direction = 0
 			reaction_at = 0.0
 		elif direction == 0:
@@ -203,4 +263,4 @@ func _check_delayed_reactions(game: Node) -> void:
 				reaction_at = game.elapsed + 0.75
 			elif game.elapsed >= reaction_at:
 				direction = int(signf(correction))
-				_touch(direction, true)
+				_hold_turn(direction)
