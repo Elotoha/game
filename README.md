@@ -60,4 +60,4 @@ Voir [l’architecture et la physique](docs/architecture.md) pour modifier ou é
 
 ## Astral Relay
 
-Course spatiale 3D indépendante pour Android. Faites tourner le tunnel autour du vaisseau pour trouver le passage entre les murs. [Instructions et versions](astral-relay/README.md) · [Télécharger l’APK 1.2.0 ARM64](https://raw.githubusercontent.com/Elotoha/game/main/downloads/astral-relay-v1.2.0-android-arm64.apk)
+Course spatiale 3D indépendante pour Android. Faites tourner le tunnel autour du vaisseau pour trouver le passage entre les murs. [Instructions et versions](astral-relay/README.md) · [Télécharger l’APK 1.3.0 ARM64](https://raw.githubusercontent.com/Elotoha/game/main/downloads/astral-relay-v1.3.0-android-arm64.apk)

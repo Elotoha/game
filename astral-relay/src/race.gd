@@ -8,7 +8,7 @@ const RaceHud = preload("res://src/race_hud.gd")
 const Flotsam = preload("res://src/race_objects.gd")
 
 const SAVE_PATH := "user://pilot.cfg"
-const BEST_KEY := "best_1_2"
+const BEST_KEY := "best_1_3"
 const COURSE_SEED := 8317204
 const ENABLE_BRANCHES := false
 const START_SPEED := 73.0
@@ -16,9 +16,9 @@ const TOP_SPEED := 137.0
 const BOOST_TIME := 3.2
 const MAX_SHIELD := 3
 const STEP := 1.0 / 120.0
-const TURN_SPEED := 8.5
-const HOLD_DELAY := 0.26
-const REPEAT_DELAY := 0.14
+const TURN_SPEED := 8.6
+const TURN_ACCELERATION := 64.0
+const TURN_BRAKE := 100.0
 
 enum State { MENU, FLIGHT, PAUSE, RESULTS }
 
@@ -40,13 +40,11 @@ var collected := {}
 var touches: Dictionary[int, int] = {}
 var keys: Dictionary[int, int] = {}
 var mouse_turn := 0
-var repeat_direction := 0
-var repeat_time := 0.0
 var state := State.MENU
 var distance := 0.0
 var speed := START_SPEED
-var target_turn := 0
 var roll_position := 0.0
+var turn_velocity := 0.0
 var branch := 0
 var shield := MAX_SHIELD
 var stored_cells := 0
@@ -143,7 +141,6 @@ func _toggle_music() -> void:
 func _reset(where: float) -> void:
 	distance = where
 	speed = START_SPEED
-	target_turn = 0
 	roll_position = 0.0
 	branch = 0
 	shield = MAX_SHIELD
@@ -240,8 +237,7 @@ func _clear_controls() -> void:
 	touches.clear()
 	keys.clear()
 	mouse_turn = 0
-	repeat_direction = 0
-	repeat_time = 0.0
+	turn_velocity = 0.0
 
 
 func _input(event: InputEvent) -> void:
@@ -275,30 +271,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.keycode:
 				KEY_LEFT, KEY_A, KEY_Q:
 					keys[event.keycode] = -1
-					_turn(-1)
 				KEY_RIGHT, KEY_D:
 					keys[event.keycode] = 1
-					_turn(1)
 	if state != State.FLIGHT:
 		return
 	if event is InputEventScreenTouch and event.pressed:
-		var direction := _touch_direction(event.position.x)
-		touches[event.index] = direction
-		_turn(direction)
+		touches[event.index] = _touch_direction(event.position.x)
+	elif event is InputEventScreenDrag and touches.has(event.index):
+		touches[event.index] = _touch_direction(event.position.x)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and event.device != InputEvent.DEVICE_ID_EMULATION:
 		mouse_turn = _touch_direction(event.position.x)
-		_turn(mouse_turn)
+	elif event is InputEventMouseMotion and mouse_turn != 0:
+		mouse_turn = _touch_direction(event.position.x)
 
 
 func _touch_direction(screen_x: float) -> int:
 	return -1 if screen_x < get_viewport().get_visible_rect().get_center().x else 1
-
-
-func _turn(direction: int) -> void:
-	target_turn += direction
-	repeat_direction = direction
-	repeat_time = HOLD_DELAY
 
 
 func _step_rotation(dt: float) -> void:
@@ -308,18 +297,15 @@ func _step_rotation(dt: float) -> void:
 	for keycode in keys:
 		held += keys[keycode]
 	var direction := signi(held)
-	if direction != repeat_direction:
-		repeat_direction = direction
-		repeat_time = HOLD_DELAY
-	elif direction != 0:
-		repeat_time -= dt
-		if repeat_time <= 0.0:
-			target_turn += direction
-			repeat_time += REPEAT_DELAY
+	var acceleration := TURN_BRAKE if direction == 0 or direction * turn_velocity < 0.0 else TURN_ACCELERATION
+	var next_velocity := move_toward(turn_velocity, direction * TURN_SPEED, acceleration * dt)
+	roll_position = wrapf(roll_position + (turn_velocity + next_velocity) * 0.5 * dt,
+		-FlightPath.SECTORS * 0.5, FlightPath.SECTORS * 0.5)
+	turn_velocity = next_velocity
 
-	var remaining := target_turn - roll_position
-	var movement := minf(TURN_SPEED * dt, absf(remaining) * (1.0 - exp(-27.0 * dt)))
-	roll_position = float(target_turn) if absf(remaining) < 0.002 else roll_position + movement * signf(remaining)
+
+func _stopping_turn() -> float:
+	return roll_position + turn_velocity * absf(turn_velocity) / (2.0 * TURN_BRAKE)
 
 
 func _process(delta: float) -> void:
@@ -373,13 +359,10 @@ func _step(dt: float) -> void:
 
 
 func _obstacle_ahead(reach: float) -> bool:
-	var wall_origin := FlightPath.ROW_DISTANCE * FlightPath.FIRST_WALL_ROW
-	var spacing := FlightPath.ROW_DISTANCE * FlightPath.OBSTACLE_ROWS
 	var front := distance + FlightPath.WALL_HALF_DEPTH
-	var first := maxi(0, floori((front - wall_origin) / spacing) + 1)
-	var last := floori((front + reach - wall_origin) / spacing)
-	for wave in range(first, last + 1):
-		var row := FlightPath.FIRST_WALL_ROW + wave * FlightPath.OBSTACLE_ROWS
+	var first := maxi(FlightPath.FIRST_WALL_ROW, floori(front / FlightPath.ROW_DISTANCE) + 1)
+	var last := floori((front + reach) / FlightPath.ROW_DISTANCE)
+	for row in range(first, last + 1):
 		var look_branch := branch
 		if look_branch == 0 and path.has_separate_entities(row * FlightPath.ROW_DISTANCE):
 			look_branch = path.split_choice(distance, FlightPath.sector_vector(roll_position).x * 4.0, 1)
@@ -477,13 +460,11 @@ func _update_hud() -> void:
 	var hint := ""
 	var wall_ahead := _obstacle_ahead(speed * 2.45)
 	if wall_ahead:
-		var correction := FlightPath.safe_turn(target_turn, next_obstacle)
+		var correction := FlightPath.safe_rotation(_stopping_turn(), next_obstacle)
 		if correction == 0:
 			hint = "PASSAGE LIBRE"
 		else:
-			var count := absi(correction)
-			var direction := "À DROITE  →" if correction > 0 else "←  À GAUCHE"
-			hint = "%d CRAN%s  %s" % [count, "S" if count > 1 else "", direction]
+			hint = "TOURNE À DROITE  →" if correction > 0.0 else "←  TOURNE À GAUCHE"
 	elif boost > 0.0:
 		hint = "SURVITESSE"
 	elif route_time > 0.0:
@@ -492,7 +473,7 @@ func _update_hud() -> void:
 		hint = "←  FAILLE  /  ORBITALE  →"
 	var charge := boost / BOOST_TIME if boost > 0.0 else stored_cells / 3.0
 	hud.update_run(speed * 3.6, _score(), shield / float(MAX_SHIELD), charge, distance, hint, combo, boost > 0.0)
-	hud.update_wall(next_obstacle.sector, next_obstacle.span if wall_ahead else 0, target_turn)
+	hud.update_wall(next_obstacle.sector, next_obstacle.span if wall_ahead else 0)
 
 
 func _draw_world(dt: float) -> void:
@@ -504,13 +485,14 @@ func _draw_world(dt: float) -> void:
 	path.sample(render_distance, branch, ship_path)
 	track.update_track(render_distance, branch)
 	var render_offset := Vector2(0, -ship_path.radius_y * FlightPath.FLIGHT_RADIUS)
-	var roll := roll_position
+	var roll := roll_position + turn_velocity * accumulator
 	if state == State.MENU:
 		roll = sin(ambient_clock * 0.64) * 0.58
 		render_offset = Vector2(1.4 + sin(ambient_clock * 1.05) * 0.38, 0.74 + sin(ambient_clock * 1.6) * 0.21)
 	var center := Vector3(ship_path.x, ship_path.y, -render_distance)
 	var rotation := Basis(Vector3.BACK, -roll * FlightPath.SECTOR_ANGLE)
 	course.transform = Transform3D(rotation, center - rotation * center)
+	hud.update_rotation(roll)
 	ship.position = center + Vector3(render_offset.x, render_offset.y, 0)
 	var ship_alive := state != State.RESULTS and (invulnerable < 0.85 or int(ambient_clock * 33.0) % 2 == 0)
 	ship.animate(dt, 1.0 if boost > 0.0 else clampf(speed / 170.0, 0.42, 0.92), Vector2.ZERO, false, ship_alive)

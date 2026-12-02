@@ -46,7 +46,7 @@ var _combo := 1
 var _boost_active := false
 var _wall_sector := 0
 var _wall_span := 0
-var _turn := 0
+var _turn := 0.0
 var _muted := false
 var _external_music := false
 var _new_best := false
@@ -136,10 +136,15 @@ func update_run(speed: float, score: int, shield: float, boost: float, distance_
 	_redraw_pending = true
 
 
-func update_wall(sector: int, span: int, turn: int) -> void:
+func update_wall(sector: int, span: int) -> void:
 	_wall_sector = sector
 	_wall_span = span
-	_turn = turn
+
+
+func update_rotation(turn: float) -> void:
+	if _wall_span > 0 and not is_equal_approx(_turn, turn):
+		_turn = turn
+		_redraw_pending = true
 
 
 func _process(delta: float) -> void:
@@ -315,14 +320,14 @@ func _draw_mark(at: Vector2) -> void:
 func _draw_control_guide(origin: Vector2) -> void:
 	var body := _rect(origin, Rect2(0, 0, 268, 122))
 	_draw_panel(body, Color(0.033, 0.06, 0.14, 0.88))
-	_text(_position(origin, Vector2(20, 28)), "TOUCHEZ POUR TOURNER", 15, WHITE, true)
+	_text(_position(origin, Vector2(20, 28)), "MAINTENEZ POUR TOURNER", 15, WHITE, true)
 	var map := _rect(origin, Rect2(20, 40, 228, 44))
 	_surface.draw_rect(map, Color(0.12, 0.18, 0.27, 0.72))
 	var middle := map.get_center()
 	_surface.draw_line(Vector2(middle.x, map.position.y), Vector2(middle.x, map.end.y), LINE, _scale)
 	_draw_turn_arrow(middle - Vector2(map.size.x * 0.25, 0), -1, 13.0, TEAL)
 	_draw_turn_arrow(middle + Vector2(map.size.x * 0.25, 0), 1, 13.0, TEAL)
-	_text(_position(origin, Vector2(20, 105)), "30° PAR TOUCHE · MAINTIEN POSSIBLE", 11, MUTED)
+	_text(_position(origin, Vector2(20, 105)), "RELÂCHEZ POUR FREINER", 12, MUTED)
 
 
 func _draw_run() -> void:
@@ -377,7 +382,7 @@ func _draw_route_hint(origin: Vector2) -> void:
 	var box := Rect2(origin.x - width * 0.5 - padding, origin.y - 25 * _scale,
 		width + padding * 2.0, (36.0 + (lines.size() - 1) * 23.0) * _scale)
 	_surface.draw_rect(box, Color(0.035, 0.065, 0.15, 0.89))
-	var accent := ORANGE if _route_hint.contains("CRAN") else TEAL
+	var accent := ORANGE if _route_hint.contains("TOURNE") else TEAL
 	_surface.draw_line(box.position, Vector2(box.end.x, box.position.y), Color(accent, 0.74), _scale)
 	for index in range(lines.size()):
 		_text(_position(origin, Vector2(0, index * 23.0)), lines[index], 16, accent, false, 0.5)

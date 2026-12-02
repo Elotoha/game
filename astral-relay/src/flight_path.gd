@@ -7,9 +7,13 @@ const SECTORS := 12
 const SECTOR_ANGLE := TAU / SECTORS
 const FLIGHT_RADIUS := 0.67
 const FIRST_WALL_ROW := 11
-const OBSTACLE_ROWS := 12
+const WALL_BAND_STARTS := [FIRST_WALL_ROW, 71, 127, 179, 227, 271]
+const WALL_INTERVALS := [15, 14, 13, 12, 11, 11]
+const WALL_MIN_SPANS := [2, 3, 3, 4, 5, 6]
+const WALL_MAX_SPANS := [3, 4, 5, 6, 6, 7]
 const WALL_HALF_DEPTH := 1.6
 const WALL_MARGIN := 0.21
+const GUIDE_MARGIN := 0.24
 const FORK_START := 270.0
 const FORK_END := 456.0
 
@@ -39,8 +43,11 @@ class Entity extends RefCounted:
 
 
 	func covers(turn: float, margin: float = 0.0) -> bool:
+		return absf(angle_from_center(turn)) <= span * 0.5 + margin
+
+	func angle_from_center(turn: float) -> float:
 		var center := sector + (span - 1) * 0.5
-		return absf(wrapf(turn - center, -SECTORS * 0.5, SECTORS * 0.5)) <= span * 0.5 + margin
+		return wrapf(turn - center, -SECTORS * 0.5, SECTORS * 0.5)
 
 
 var _salt: int
@@ -128,7 +135,8 @@ func sample(distance: float, branch: int, out: Sample) -> void:
 
 func obstacle(row: int, branch: int, out: Entity) -> void:
 	_reset_entity(row, branch, out)
-	if row < FIRST_WALL_ROW or (row - FIRST_WALL_ROW) % OBSTACLE_ROWS != 0 or _blocks_entities(out.distance, out.branch):
+	var band := _wall_band(row)
+	if band < 0 or _blocks_entities(out.distance, out.branch):
 		return
 	sample(out.distance, out.branch, _placement_sample)
 	if _placement_sample.open > 0.08:
@@ -136,19 +144,21 @@ func obstacle(row: int, branch: int, out: Entity) -> void:
 	var key := _row_key(row, out.branch)
 	out.type = WALL
 	out.sector = key % SECTORS
-	out.span = 3 + (key >> 12) % 5
+	var minimum: int = WALL_MIN_SPANS[band]
+	var maximum: int = WALL_MAX_SPANS[band]
+	out.span = minimum + (key >> 12) % (maximum - minimum + 1)
 	match row:
-		11:
-			out.sector = 10
+		FIRST_WALL_ROW:
+			out.sector = SECTORS - 1
+			out.span = 2
+		26:
+			out.sector = 0
 			out.span = 3
-		23:
-			out.sector = 1
-			out.span = 4
 
 
 func pickup(row: int, branch: int, out: Entity) -> void:
 	_reset_entity(row, branch, out)
-	if row < 3 or row % 3 != 0 or _blocks_entities(out.distance, out.branch):
+	if row < 3 or row % 3 != 0 or _wall_band(row) >= 0 or _blocks_entities(out.distance, out.branch):
 		return
 	var key := _row_key(row, out.branch)
 	out.type = BOOST if (key >> 16) % 7 == 0 else ENERGY
@@ -173,15 +183,20 @@ static func sector_vector(turn: float) -> Vector2:
 	return Vector2(sin(angle), -cos(angle))
 
 
-static func safe_turn(step: int, wall: Entity) -> int:
-	if not wall.covers(step, WALL_MARGIN):
-		return 0
-	for count in range(1, SECTORS):
-		if not wall.covers(step + count, WALL_MARGIN):
-			return count
-		if not wall.covers(step - count, WALL_MARGIN):
-			return -count
-	return 0
+static func safe_rotation(turn: float, wall: Entity) -> float:
+	var clearance := wall.span * 0.5 + WALL_MARGIN + GUIDE_MARGIN
+	var offset := wall.angle_from_center(turn)
+	if absf(offset) >= clearance:
+		return 0.0
+	return (-clearance if offset < 0.0 else clearance) - offset
+
+
+func _wall_band(row: int) -> int:
+	for band in range(WALL_BAND_STARTS.size() - 1, -1, -1):
+		var first: int = WALL_BAND_STARTS[band]
+		if row >= first:
+			return band if (row - first) % WALL_INTERVALS[band] == 0 else -1
+	return -1
 
 
 func _blocks_entities(distance: float, branch: int) -> bool:
