@@ -2,29 +2,37 @@
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 
-[Télécharger Caldera 1.4](../downloads/caldera-v1.4.apk)
+[Télécharger Caldera 1.5](../downloads/caldera-v1.5.apk)
+
+Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
+
+En pause, choisis Menu musique, change de morceau et touche Reprendre pour poursuivre exactement la partie en cours. Cette reprise en mémoire dure tant que l’application reste ouverte. Pendant les transitions, tu peux manœuvrer sans danger.
 
 Sur la moitié gauche, pose le pouce puis déplace-le pour appliquer une poussée. Relâche pour dériver ou pousse à contre-sens pour freiner. Sur la moitié droite, maintiens pour tirer et glisse pour orienter le canon. Le point de départ de chaque geste sert de centre au joystick.
 
-Chaque secteur a un thème (magma, cristal ou basalte). Une double sonnerie annonce les arrivées par les bords. Les roches bleues sont plus rapides et enlèvent deux points de coque. Les gros astéroïdes demandent 20 impacts simples en gris, 40 en bleu et 80 en or. Les fragments gardent les mêmes rapports de résistance. Les fragments sont protégés pendant 0,58 seconde. Les étoiles roses poursuivent le vaisseau dans les secteurs pairs.
+Chaque secteur a un thème (magma, cristal ou basalte). Une double sonnerie annonce les arrivées par les bords. Les roches bleues sont plus rapides et enlèvent deux points de coque. Les gros astéroïdes demandent 20 impacts simples en gris, 40 en bleu et 80 en or. Les fragments gardent les mêmes rapports de résistance. Les fragments sont protégés pendant 0,58 seconde. Les étoiles arrivent en formation de trois puis quatre dans les secteurs pairs ordinaires à partir du quatrième.
 
-Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2, 3 et 4. Les deux canons latéraux tirent en même temps que le canon principal. Les lance-flammes couvrent les diagonales avant automatiquement. Toutes les 4,2 secondes, les émetteurs envoient une onde qui inflige cinq dégâts et repousse les rochers.
+Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2, 3 et 4. Les deux canons latéraux tirent en même temps que le canon principal. Les lance-flammes émettent une courte rafale diagonale toutes les 2,6 secondes. Toutes les 4,2 secondes, les émetteurs envoient une onde qui inflige cinq dégâts et repousse les rochers.
 
-Tous les cinq secteurs, le Colosse apparaît. Le couloir rouge annonce sa charge. Écarte-toi latéralement pour éviter de perdre deux points de coque. Sa destruction rapporte 5 000 points et répare un point de coque.
+Un boss apparaît tous les cinq secteurs. Le Colosse alterne avec Glacier, qui émet une onde avant sa charge. À partir du secteur 10, un traqueur peut le rejoindre. Le couloir rouge annonce sa charge. Écarte-toi latéralement pour éviter de perdre deux points de coque. Sa destruction rapporte 5 000 points et répare un point de coque.
 
-Détruis toutes les cibles avant la fin du compte à rebours. La limite diminue de deux secondes à chaque secteur, de 42 à 30 secondes. À zéro, l’un des trois adversaires suivants rejoint les cibles restantes. Détruis-les pour passer au secteur suivant, sans nouvelle limite de temps. Les destructions espacées de moins de 2,4 secondes multiplient le score jusqu’à ×8.
+Détruis toutes les cibles avant la fin du compte à rebours. La limite passe de 42 à 30 secondes dans les secteurs ordinaires. Les boss disposent de 48 secondes. À zéro, un traqueur rejoint les cibles restantes, ou deux à partir du secteur 8. Détruis-les pour passer au secteur suivant, sans nouvelle limite de temps. Les destructions espacées de moins de 2,4 secondes multiplient le score jusqu’à ×8.
 
 - Le Traqueur indique sa trajectoire avant de charger. Esquive sur le côté puis profite de son ralentissement pour riposter.
 - La Vipère zigzague puis ralentit brièvement.
 - Le Vortex attire le vaisseau par impulsions. Éloigne-toi des anneaux violets ou utilise un bouclier.
 
-Un transport doré peut traverser le secteur une seule fois. Cinq tirs simples suffisent pour récupérer 1 500 points et faire apparaître deux capsules, bouclier et missiles. Tu peux aussi le laisser passer.
+- Le Sismique envoie des sphères qui grossissent et perdent de la force. Elles repoussent aussi les astéroïdes.
+- La Ruche remplace chaque robot détruit après un court délai. Détruis le porteur pour arrêter les renforts.
+
+Un transport doré peut traverser le secteur une seule fois. Trente-huit tirs simples suffisent pour récupérer 1 500 points et faire apparaître deux capsules, bouclier et missiles. Tu peux aussi le laisser passer.
 
 Approche-toi des capsules pour les attirer. Les effets peuvent se cumuler.
 
 - M améliore la vitesse, la poussée et la rotation jusqu’à trois fois par partie.
 - III active le tir triple pendant 9 secondes.
 - » double la cadence pendant 9 secondes.
+- L active le laser pendant 9 secondes. Maintiens le rayon sur la même cible pour augmenter sa puissance. Si la cible disparaît ou après une seconde sans contact, relâche le tir et appuie de nouveau. Laser et plasma se remplacent mutuellement.
 - P lance des boules de plasma à courte portée pendant 9 secondes.
 - ▲ lance automatiquement des missiles guidés pendant 9 secondes.
 - ◈ protège la coque et endommage les roches au contact pendant 4 secondes.

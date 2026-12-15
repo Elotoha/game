@@ -6,7 +6,7 @@ from piper_tts import PiperVoice
 
 voice=PiperVoice.load(sys.argv[1])
 for i,phrase in enumerate(["Triple shot!", "Rapid fire!", "Shield!", "Extra life!",
-                           "Engine upgrade!", "Plasma fire!", "Missiles online!"]):
+                           "Engine upgrade!", "Plasma fire!", "Missiles online!", "Laser cannon!"]):
     samples=np.concatenate([chunk.audio_float_array for chunk in voice.synthesize(phrase)])
     active=np.flatnonzero(abs(samples)>.012)
     samples=samples[max(0,active[0]-620):active[-1]+2200]
