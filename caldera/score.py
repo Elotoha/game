@@ -102,14 +102,63 @@ for bar in range(64):
         add(pos,.16*noise(u,3900,'high')*np.exp(-2*u),-.3)
 
 render('orbit',mix*1.22)
-t=time(1.65)
-for name,f in [('fracture',73),('impact',42)]:
-    rumble=noise(t,117)
-    crack=noise(t,2400)
-    boom=np.sin(tau*(f*t-2*np.exp(-33*t)))
-    render(name,(boom+rumble*.8)*np.exp(-4*t)+crack*np.exp(-11*t)+.26*noise(t,600)*np.exp(-3*t))
+# Broad low-end pressure wave, followed by falling rubble.
+for name,f in [('fracture',63),('impact',49)]:
+    t=time(2.2)
+    phase=tau*(f*t-2.6*np.exp(-18*t))
+    body=np.sin(phase)+.42*np.sin(phase*2)+.18*np.sin(phase*3)
+    swell=1-np.exp(-65*t)
+    boom=body*np.exp(-4.3*t)+noise(t,140)*np.exp(-2.8*t)+.32*noise(t,490)*np.exp(-5*t)
+    render(name,sosfilt(butter(3,460,fs=rate,output='sos'),boom*swell*1.35))
+
+t=time(.98)
+tone=np.zeros_like(t)
+for start in [0,.45]:
+    u=np.maximum(0,t-start)
+    tone+=np.sin(tau*(440*u+61*u*u))*(1-np.exp(-40*u))*np.exp(-6*u)
+render('alarm',.76*tone)
 t=time(.25)
 render('pulse',(.76*np.sin(tau*(120*t-27*np.exp(-36*t)))+.35*noise(t,4100))*np.exp(-24*t))
-t=time(.95)
-render('charge',sum(np.where(t>i*.069,np.sin(tau*pitch(n)*(t-i*.069))*np.exp(-7*(t-i*.069)),0)
-                    for i,n in enumerate([74,81,86,89,93]))*.54)
+
+# Redline, 192 BPM. Alternating D minor and a descending chromatic bass.
+step=15/192
+t=time(.5)
+length=round(48*16*step*rate)
+mix=np.zeros((length,2),dtype=np.float32)
+riff=[0,7,12,15,14,7,12,19,17,14,12,7,10,7,3,7]
+for bar in range(48):
+    base=bar*16
+    root=[26,26,22,24,26,25,24,21][bar%8]
+    drop=24<=bar<28
+    for j in ([0] if drop else [0,6,10,13] if bar%2 else [0,3,8,10]):
+        add(base+j,kick*.86)
+    for j in ([12] if drop else [4,12]):
+        add(base+j,snare*.59)
+    for j in range(16):
+        if not drop:
+            add(base+j,hat*np.exp(-t*(32 if j%4==2 else 92))*(.084 if j%2==0 else .04),.35*(-1)**j)
+        if j%2==0 and not drop:
+            u=time(.15)
+            phase=tau*pitch(root+(12 if j in (6,14) else 0))*u
+            bass=np.sin(phase)+.58*np.sin(phase*2.013+1.4*np.sin(phase*3))
+            add(base+j,.44*np.tanh(1.9*bass)*np.minimum(1,100*u)*np.minimum(1,(u[-1]-u)*45))
+        if (bar//8)%2 or j%2==0:
+            u=time(.32)
+            note=root+36+riff[(j+bar%2*4)%16]
+            phase=tau*pitch(note)*u
+            key=np.sin(phase+np.sin(2*phase)*2*np.exp(-27*u))*np.exp(-16*u)*np.minimum(1,u*310)
+            add(base+j,.17*key,.54*(-1)**j)
+            add(base+j+3,.067*key,-.54*(-1)**j)
+    if bar>=8:
+        for j,offset in enumerate([12,19,22,24]):
+            u=time(.95)
+            phase=tau*pitch(root+offset)*u
+            gate=.65+.35*np.sin(tau*u/(step*4))
+            pad=(np.sin(phase)+np.sin(1.008*phase)+.4*np.sin(phase*3))*gate
+            add(base+2,.065*pad*np.sin(np.pi*u/.95),(-1)**j*.67)
+    if bar%8==7:
+        for j in range(8):
+            add(base+8+j,snare*(j+1)*.056)
+        u=time(1.25)
+        add(base,noise(u,3600,'high')*.096*u**3)
+render('redline',mix*1.2)

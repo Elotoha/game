@@ -6,23 +6,37 @@ import static java.lang.Math.*;
 
 class Arena {
     static final float H = 600;
-    static final int FIRE = 0, BREAK = 1, HIT = 2, BONUS = 3;
-    static final String[] names = {"TRIDENT", "SURCHARGE", "BOUCLIER", "RÉPARATION"};
+    static final int FIRE = 0, BREAK = 1, HIT = 2, ALARM = 3, VOICE = 4;
+    static final String[] names = {"TRIDENT", "SURCHARGE", "BOUCLIER", "RÉPARATION", "MOTEUR", "PLASMA", "MISSILES"};
     final Random random = new Random();
     final ArrayList<Body> rocks = new ArrayList<>(), shots = new ArrayList<>(),
         sparks = new ArrayList<>(), items = new ArrayList<>();
     final Body ship = new Body();
     float width, thrustX, thrustY, cooldown, grace, shake, banner, comboTime;
-    float[] power = new float[4];
+    float[] power = new float[names.length];
     int hull, score, sector, kills, combo;
-    boolean firing;
+    boolean firing, timeout, incoming;
+    float aim, remaining, enemyDelay, missileDelay, rumbleDelay;
+    int engine, theme, drops;
+    static final int STAR=3, MOTOR=4, PLASMA=5, MISSILE=6;
+    static final int[] rewards={MOTOR,0,2,PLASMA,1,MISSILE,3};
+    static final String[] themes={"MAGMA","CRISTAL","BASALTE"};
 
     static class Body {
         float x, y, vx, vy, r, angle, spin, life, flash;
         int kind, hp;
+        float protection;
+        boolean entering;
         void move(float dt, float width) {
-            x = (x + vx*dt + width) % width;
-            y = (y + vy*dt + H) % H;
+            protection -= dt;
+            if(entering) {
+                x += vx*dt;
+                y += vy*dt;
+                entering = x<r || x>width-r || y<r || y>H-r;
+            } else {
+                x = (x + vx*dt + width) % width;
+                y = (y + vy*dt + H) % H;
+            }
             angle += spin*dt;
             flash = max(0, flash-dt);
             life -= dt;
@@ -36,17 +50,21 @@ class Arena {
     }
 
     float distance(Body a, Body b) {
+        if(a.entering || b.entering) return (float)hypot(a.x-b.x,a.y-b.y);
         return (float)hypot(delta(a.x-b.x,width), delta(a.y-b.y,H));
     }
 
     void start() {
         ship.x = width/2;
         ship.y = H/2;
-        ship.angle = -(float)PI/2;
+        aim = ship.angle = -(float)PI/2;
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
+        engine = drops = 0;
+        timeout = false;
+        missileDelay = rumbleDelay = 0;
         score = sector = kills = combo = 0;
-        power = new float[4];
+        power = new float[names.length];
         shots.clear();
         rocks.clear();
         sparks.clear();
@@ -56,27 +74,43 @@ class Arena {
 
     void wave() {
         sector++;
-        grace = banner = 2;
-        for (int i=0; i<min(10,sector+2); i++) {
+        theme = (sector-1)%3;
+        banner = 1.65f;
+        remaining = max(30,59-(sector-1)*2);
+        incoming = true;
+        enemyDelay = sector%2==0?6:-1;
+        shots.clear();
+        sparks.clear();
+        shake=0;
+        sound(ALARM,width/2,1);
+    }
+
+    void arrive(boolean enemy) {
+        int count = enemy?1:min(4,2+(sector-1)/3);
+        int edge = random.nextInt(4);
+        for(int i=0;i<count;i++) {
             Body b = new Body();
-            do {
-                b.x = random.nextFloat()*width;
-                b.y = random.nextFloat()*H;
-            } while (distance(ship,b)<min(280,width*.36f));
-            b.kind = (i+sector)%3;
-            float speed = (52+min(125,sector*9)+random.nextFloat()*34)*(b.kind==1?1.32f:1);
-            double aim = atan2(delta(ship.y-b.y,H),delta(ship.x-b.x,width)) + random.nextFloat()-.5;
-            b.vx = speed*(float)cos(aim);
-            b.vy = speed*(float)sin(aim);
-            rock(b, 61+random.nextFloat()*18);
+            float radius = enemy?31:94-random.nextFloat()*5;
+            float offset = .25f+random.nextFloat()*.5f;
+            int side = (edge+i)%4;
+            b.x = side==0?-radius:side==2?width+radius:width*offset;
+            b.y = side==1?-radius:side==3?H+radius:H*offset;
+            b.entering = true;
+            b.kind = enemy?STAR:i==0?0:(sector+i)%3;
+            float speed = enemy?163:(32+min(90,sector*6))*(b.kind==1?1.55f:1);
+            double direction = atan2(H/2-b.y,width/2-b.x);
+            b.vx = speed*(float)cos(direction);
+            b.vy = speed*(float)sin(direction);
+            rock(b,radius);
         }
     }
 
     void rock(Body b, float radius) {
         b.r = radius;
-        b.hp = max(1, round(radius*radius*(b.kind==1?.0011f:b.kind==2?.0021f:.0016f)));
+        int strength = radius>65?12:radius>35?6:3;
+        b.hp = b.kind==STAR?9:b.kind==2?strength*3:strength;
         b.angle = random.nextFloat()*6.28f;
-        b.spin = (random.nextFloat()-.5f)*75/radius;
+        b.spin = b.kind==STAR?4:(random.nextBoolean()?1:-1)*(45+random.nextFloat()*30)/radius;
         rocks.add(b);
     }
 
@@ -125,26 +159,31 @@ class Arena {
         comboTime = 2.4f;
         score += combo*round(b.r)*5;
         shake = max(shake,b.r*.085f);
-        sound(BREAK,b.x,1.42f-b.r*.009f);
+        if(rumbleDelay<=0) {
+            sound(BREAK,b.x,1.04f-b.r*.002f);
+            rumbleDelay=.28f;
+        }
         burst(b,round(b.r),b.kind);
-        if (++kills%5==1) {
+        if (++kills%3==1 || b.kind==STAR) {
             Body item = new Body();
             item.x = b.x;
             item.y = b.y;
-            item.kind = (kills/5)%4;
+            item.kind = rewards[drops++%rewards.length];
+            if(item.kind==MOTOR && engine==3) item.kind=MISSILE;
             item.life = 11;
             items.add(item);
         }
-        if (b.r<31) return;
+        if (b.r<35) return;
         double direction = atan2(b.vy,b.vx)+PI/2+random.nextDouble()-.5;
         for(int side : new int[]{-1,1}) {
             Body child = new Body();
             float dx = side*(float)cos(direction), dy = side*(float)sin(direction);
             child.x = b.x+dx*b.r*.5f;
             child.y = b.y+dy*b.r*.5f;
-            child.vx = b.vx+dx*104;
-            child.vy = b.vy+dy*104;
+            child.vx = b.vx+dx*76;
+            child.vy = b.vy+dy*76;
             child.kind = b.kind;
+            child.protection = .58f;
             rock(child,b.r*.54f);
         }
     }
@@ -152,24 +191,92 @@ class Arena {
     void shoot(float angle) {
         Body b = new Body();
         float dx = (float)cos(angle), dy = (float)sin(angle);
-        b.x = ship.x+20*dx;
-        b.y = ship.y+20*dy;
+        b.x = ship.x+31*dx;
+        b.y = ship.y+31*dy;
         b.vx = ship.vx+dx*800;
         b.vy = ship.vy+dy*800;
         b.life = .88f;
+        if(power[PLASMA]>0) {
+            b.kind=PLASMA;
+            b.life=.47f;
+        }
         shots.add(b);
     }
 
+    void seek(Body missile, float dt) {
+        Body target=null;
+        float best=Float.MAX_VALUE;
+        for(Body rock:rocks) {
+            float d=distance(missile,rock);
+            if(rock.protection<=0 && d<best) {
+                best=d;
+                target=rock;
+            }
+        }
+        if(target!=null) {
+            float dx=target.x-missile.x, dy=target.y-missile.y;
+            if(!target.entering) {
+                dx=delta(dx,width);
+                dy=delta(dy,H);
+            }
+            float turn=delta((float)atan2(dy,dx)-missile.angle,(float)(2*PI));
+            missile.angle+=max(-11*dt,min(11*dt,turn));
+        }
+        missile.vx=470*(float)cos(missile.angle);
+        missile.vy=470*(float)sin(missile.angle);
+    }
+
     void update(float dt) {
+        rumbleDelay-=dt;
+        missileDelay-=dt;
+        if(incoming) {
+            if(banner>dt) {
+                banner-=dt;
+                return;
+            }
+            incoming=false;
+            banner=0;
+            arrive(false);
+            grace=2;
+        }
+        remaining-=dt;
+        if(remaining<=0) {
+            remaining=0;
+            timeout=true;
+            hull=0;
+            sound(HIT,ship.x,.8f);
+            return;
+        }
+        if(enemyDelay>0) {
+            enemyDelay-=dt;
+            if(enemyDelay<=0) {
+                banner=1.5f;
+                sound(ALARM,width/2,1.18f);
+            }
+        } else if(banner>0 && banner<=dt && sector%2==0) arrive(true);
+        float rotation=(3.4f+engine*1.6f)*dt;
+        float turn=delta(aim-ship.angle,(float)(PI*2));
+        ship.angle+=max(-rotation,min(rotation,turn));
+        float acceleration=225+engine*100;
+        if(power[MISSILE]>0 && missileDelay<=0) {
+            Body missile=new Body();
+            missile.x=ship.x;
+            missile.y=ship.y;
+            missile.kind=MISSILE;
+            missile.angle=ship.angle;
+            missile.life=2.6f;
+            shots.add(missile);
+            missileDelay=.52f;
+        }
         grace -= dt;
         banner -= dt;
         comboTime -= dt;
         cooldown -= dt;
         shake = max(0,shake-26*dt);
-        for(int i=0; i<4; i++) power[i] -= dt;
-        ship.vx += (thrustX*510-ship.vx*.245f)*dt;
-        ship.vy += (thrustY*510-ship.vy*.245f)*dt;
-        float limit = max(1,(float)hypot(ship.vx,ship.vy)/410);
+        for(int i=0; i<power.length; i++) power[i] -= dt;
+        ship.vx += (thrustX*acceleration-ship.vx*.245f)*dt;
+        ship.vy += (thrustY*acceleration-ship.vy*.245f)*dt;
+        float limit = max(1,(float)hypot(ship.vx,ship.vy)/(204+engine*71));
         ship.vx /= limit;
         ship.vy /= limit;
         ship.move(dt,width);
@@ -198,10 +305,10 @@ class Arena {
                 p.vy = delta(ship.y-p.y,H)*5;
             }
             if(d<35) {
-                power[p.kind] = p.kind==3?1.6f:p.kind==2?4:9;
+                if(p.kind==MOTOR) engine=min(3,engine+1);
+                power[p.kind] = p.kind==3?1.6f:p.kind==2?4:12;
                 if(p.kind==3) hull = min(5,hull+1);
-                banner = -0.01f;
-                sound(BONUS,p.x,1);
+                sound(VOICE+p.kind,width/2,1);
                 burst(p,24,1);
                 items.remove(i);
             } else if(p.life<=0) items.remove(i);
@@ -209,31 +316,42 @@ class Arena {
         for(int i=0; i<rocks.size(); i++) {
             Body b = rocks.get(i);
             b.move(dt,width);
-            for(int j=0; j<i; j++) collide(b,rocks.get(j));
+            if(b.entering) continue;
+            if(b.kind==STAR) {
+                double course=atan2(delta(ship.y-b.y,H),delta(ship.x-b.x,width))+.94*sin(b.life*3);
+                b.vx+=(185*cos(course)-b.vx)*dt*3;
+                b.vy+=(185*sin(course)-b.vy)*dt*3;
+            }
+            for(int j=0; j<i; j++) if(!rocks.get(j).entering) collide(b,rocks.get(j));
         }
         for(int i=shots.size()-1; i>=0; i--) {
             Body s = shots.get(i);
+            if(s.kind==MISSILE) seek(s,dt);
             s.move(dt,width);
             for(int j=rocks.size()-1; j>=0; j--) {
                 Body b = rocks.get(j);
-                if(distance(b,s)>b.r*.9f+3) continue;
-                b.vx += s.vx*9/mass(b);
-                b.vy += s.vy*9/mass(b);
+                if(b.protection>0 || distance(b,s)>b.r*.75f+(s.kind==PLASMA?14:3)) continue;
+                if(!b.entering) {
+                    b.vx += s.vx*9/mass(b);
+                    b.vy += s.vy*9/mass(b);
+                }
                 b.flash = .065f;
                 burst(s,5,b.kind);
-                if(--b.hp<=0) destroy(b);
+                int damage=s.kind==MISSILE?5:s.kind==PLASMA?4:1;
+                b.hp-=b.r<30?min(2,damage):damage;
+                if(b.hp<=0) destroy(b);
                 s.life = 0;
                 break;
             }
             if(s.life<=0) shots.remove(i);
         }
         if(grace<=0) for(Body b: rocks) {
-            if(distance(b,ship)>b.r*.86f+14) continue;
+            if(b.protection>0 || distance(b,ship)>b.r*.71f+19) continue;
             if(power[2]>0) {
                 destroy(b);
                 break;
             }
-            hull--;
+            hull=max(0,hull-(b.kind==1?2:1));
             shake = 13;
             grace = 2.1f;
             comboTime = 0;
