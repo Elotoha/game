@@ -19,7 +19,13 @@ class Arena {
     float aim, remaining, enemyDelay, missileDelay, rumbleDelay;
     int engine, theme, drops;
     static final int HUNTER=4;
-    static final int CARGO=5;
+    static final int CARGO=5, BOSS=6, FLAME=7;
+    static final String[] modules={"","CANONS LATÉRAUX","FLAMMES","ONDE DE CHOC"};
+    final ArrayList<Body> debris=new ArrayList<>();
+    final Body pulse=new Body();
+    Body boss;
+    int weapons, bossHealth, waveId;
+    float ramTime, ramAngle, flameDelay, pulseDelay;
     static final String[] hunters={"TRAQUEUR","VIPÈRE","VORTEX"};
     int variant;
     float cargoDelay;
@@ -33,7 +39,7 @@ class Arena {
 
     static class Body {
         float x, y, vx, vy, r, angle, spin, life, flash;
-        int kind, hp;
+        int kind, hp, maxHp, lastWave, texture;
         float protection;
         boolean entering;
         void move(float dt, float width) {
@@ -78,12 +84,17 @@ class Arena {
         rocks.clear();
         sparks.clear();
         blasts.clear();
+        debris.clear();
         items.clear();
         wave();
     }
 
     void wave() {
         sector++;
+        weapons=min(3,sector-1);
+        boss=null;
+        ramTime=flameDelay=pulse.r=0;
+        pulseDelay=3.5f;
         theme = (sector-1)%3;
         banner = 1.65f;
         cargo=null;
@@ -92,7 +103,7 @@ class Arena {
         variant=random.nextInt(hunters.length);
         remaining = max(30,44-sector*2);
         incoming = true;
-        enemyDelay = sector%2==0?6:-1;
+        enemyDelay = sector%2==0 && sector%5!=0?6:-1;
         shots.clear();
         sparks.clear();
         shake=0;
@@ -100,26 +111,33 @@ class Arena {
     }
 
     void arrive(int type) {
-        boolean enemy=type==STAR || type==HUNTER;
-        int count = enemy?1:sector<4?2:sector<9?3:4;
+        boolean enemy=type>=STAR;
+        int count=enemy || sector%5==0?1:sector<4?2:3;
         int edge = random.nextInt(4);
         for(int i=0;i<count;i++) {
             Body b = new Body();
-            float radius = type==HUNTER?51:enemy?31:99-random.nextFloat()*3;
+            float radius = type==BOSS?136:type==HUNTER?51:enemy?34:99-random.nextFloat()*3;
             float offset = .25f+random.nextFloat()*.5f;
             int side = (edge+i)%4;
             b.x = side==0?-radius:side==2?width+radius:width*offset;
             b.y = side==1?-radius:side==3?H+radius:H*offset;
             b.entering = true;
-            b.kind = enemy?type:i==1?2:i==2?1:0;
+            b.kind = enemy?type:min(i,min(2,sector-1));
+            if(!enemy && sector==3 && i==1) b.kind=2;
             float speed = enemy?163:(32+min(40,sector*4))*(b.kind==1?1.55f:1);
             double direction = atan2(H/2-b.y,width/2-b.x);
             b.vx = speed*(float)cos(direction);
             b.vy = speed*(float)sin(direction);
             rock(b,radius);
+            if(type==BOSS) {
+                boss=b;
+                bossHealth=280+min(160,sector*5);
+                b.hp=bossHealth;
+                b.spin=.65f;
+            }
             if(type==HUNTER) {
                 hunter=b;
-                hunterHealth=32+min(12,sector);
+                hunterHealth=42+min(24,sector*3);
                 b.hp=hunterHealth;
                 b.spin=2.2f;
                 chargeTime=0;
@@ -129,8 +147,10 @@ class Arena {
 
     void rock(Body b, float radius) {
         b.r = radius;
-        int strength = radius>65?12:radius>35?6:3;
-        b.hp = b.kind==STAR?9:b.kind==2?strength*3:strength;
+        int strength = radius>65?20:radius>35?8:4;
+        int hardness=b.kind==2?4:b.kind==1?2:1;
+        b.hp = b.kind==STAR?14:strength*hardness;
+        b.maxHp=b.hp;
         b.angle = random.nextFloat()*6.28f;
         b.spin = b.kind==STAR?4:(random.nextBoolean()?1:-1)*(45+random.nextFloat()*30)/radius;
         rocks.add(b);
@@ -186,6 +206,11 @@ class Arena {
     }
 
     void effects(float dt) {
+        for(int i=debris.size()-1;i>=0;i--) {
+            Body chip=debris.get(i);
+            chip.move(dt,width);
+            if(chip.life<=0) debris.remove(i);
+        }
         for(int i=blasts.size()-1;i>=0;i--) {
             Body blast=blasts.get(i);
             blast.life-=dt*(blast.r>120?.82f:1.42f);
@@ -213,6 +238,24 @@ class Arena {
     void destroy(Body b) {
         explode(b,32+b.r*1.17f);
         rocks.remove(b);
+        if(b.kind<STAR) {
+            for(int i=0;i<8;i++) {
+                Body chip=new Body();
+                double angle=i*PI/4+random.nextFloat()*.6;
+                float speed=130+random.nextFloat()*225;
+                chip.kind=b.kind;
+                chip.texture=theme;
+                chip.x=b.x;
+                chip.y=b.y;
+                chip.vx=(float)cos(angle)*speed;
+                chip.vy=(float)sin(angle)*speed;
+                chip.r=5+random.nextFloat()*8;
+                chip.angle=(float)angle;
+                chip.spin=8+random.nextFloat()*9;
+                chip.life=.35f+random.nextFloat()*.34f;
+                debris.add(chip);
+            }
+        }
         combo = comboTime>0 ? min(8,combo+1):1;
         comboTime = 2.4f;
         score += combo*round(b.r)*5;
@@ -244,6 +287,12 @@ class Arena {
             item.life = 11;
             items.add(item);
         }
+        if(b==boss) {
+            boss=null;
+            score+=5000;
+            hull=min(5,hull+1);
+            return;
+        }
         if(b==hunter) {
             hunter=null;
             return;
@@ -263,11 +312,11 @@ class Arena {
         }
     }
 
-    void shoot(float angle) {
+    void shoot(float angle,float lateral) {
         Body b = new Body();
         float dx = (float)cos(angle), dy = (float)sin(angle);
-        b.x = ship.x+31*dx;
-        b.y = ship.y+31*dy;
+        b.x = ship.x+31*dx-lateral*dy;
+        b.y = ship.y+31*dy+lateral*dx;
         b.vx = ship.vx+dx*800;
         b.vy = ship.vy+dy*800;
         b.life = .88f;
@@ -343,6 +392,72 @@ class Arena {
         }
     }
 
+    void ram(float dt) {
+        float previous=ramTime;
+        ramTime=(ramTime+dt)%5.2f;
+        float dx=delta(ship.x-boss.x,width), dy=delta(ship.y-boss.y,H);
+        if(ramTime<2.1f) {
+            float d=max(1,(float)hypot(dx,dy));
+            boss.vx=104*dx/d;
+            boss.vy=104*dy/d;
+        } else if(ramTime<3.25f) {
+            if(previous<2.1f) ramAngle=(float)atan2(dy,dx);
+            boss.vx=boss.vy=0;
+        } else if(ramTime<4.2f) {
+            boss.vx=435*(float)cos(ramAngle);
+            boss.vy=435*(float)sin(ramAngle);
+        } else {
+            boss.vx*=1-5*dt;
+            boss.vy*=1-5*dt;
+        }
+    }
+
+    void automaticWeapons(float dt) {
+        flameDelay-=dt;
+        if(weapons>=2 && flameDelay<=0) {
+            flameDelay=.077f;
+            for(int side=-1;side<=1;side+=2) {
+                Body fire=new Body();
+                fire.kind=FLAME;
+                fire.angle=ship.angle+side*.68f;
+                fire.x=ship.x+29*(float)cos(fire.angle);
+                fire.y=ship.y+29*(float)sin(fire.angle);
+                fire.vx=ship.vx+340*(float)cos(fire.angle);
+                fire.vy=ship.vy+340*(float)sin(fire.angle);
+                fire.life=.34f;
+                shots.add(fire);
+            }
+        }
+        if(weapons<3) return;
+        pulseDelay-=dt;
+        if(pulseDelay<=0) {
+            pulseDelay=4.2f;
+            pulse.x=ship.x;
+            pulse.y=ship.y;
+            pulse.r=1;
+            waveId++;
+            sound(BREAK,ship.x,1.42f);
+        }
+        if(pulse.r<=0) return;
+        pulse.r+=600*dt;
+        for(int i=rocks.size()-1;i>=0;i--) {
+            Body b=rocks.get(i);
+            float d=distance(b,pulse);
+            if(b.lastWave==waveId || b.protection>0 || d>pulse.r+b.r*.75f) continue;
+            b.lastWave=waveId;
+            b.flash=.1f;
+            if(!b.entering && b.kind<STAR) {
+                float push=min(180,5800/b.r)/max(1,d);
+                b.vx+=delta(b.x-pulse.x,width)*push;
+                b.vy+=delta(b.y-pulse.y,H)*push;
+                b.spin*=-1;
+            }
+            b.hp-=5;
+            if(b.hp<=0) destroy(b);
+        }
+        if(pulse.r>=300) pulse.r=0;
+    }
+
     void update(float dt) {
         effects(dt);
         rumbleDelay-=dt;
@@ -355,6 +470,7 @@ class Arena {
             incoming=false;
             banner=0;
             arrive(0);
+            if(sector%5==0) arrive(BOSS);
             grace=2;
         }
         if(remaining>0) {
@@ -373,7 +489,7 @@ class Arena {
         float rotation=(3.4f+engine*1.6f)*dt;
         float turn=delta(aim-ship.angle,(float)(PI*2));
         ship.angle+=max(-rotation,min(rotation,turn));
-        float acceleration=225+engine*100;
+        float acceleration=155+engine*120;
         if(power[MISSILE]>0 && missileDelay<=0) {
             Body missile=new Body();
             missile.x=ship.x;
@@ -392,16 +508,21 @@ class Arena {
         for(int i=0; i<power.length; i++) power[i] -= dt;
         ship.vx += (thrustX*acceleration-ship.vx*.245f)*dt;
         ship.vy += (thrustY*acceleration-ship.vy*.245f)*dt;
-        float limit = max(1,(float)hypot(ship.vx,ship.vy)/(204+engine*71));
+        float limit = max(1,(float)hypot(ship.vx,ship.vy)/(158+engine*86));
         ship.vx /= limit;
         ship.vy /= limit;
         ship.move(dt,width);
+        automaticWeapons(dt);
         if (firing && cooldown<=0) {
-            cooldown = power[1]>0?.069f:.139f;
-            shoot(ship.angle);
+            cooldown = power[1]>0?.10f:.20f;
+            shoot(ship.angle,0);
+            if(weapons>=1) {
+                shoot(ship.angle+.025f,-24);
+                shoot(ship.angle-.025f,24);
+            }
             if(power[0]>0) {
-                shoot(ship.angle-.21f);
-                shoot(ship.angle+.21f);
+                shoot(ship.angle-.21f,0);
+                shoot(ship.angle+.21f,0);
             }
             ship.vx -= 3*cos(ship.angle);
             ship.vy -= 3*sin(ship.angle);
@@ -444,12 +565,13 @@ class Arena {
             b.move(dt,width);
             if(b.entering) continue;
             if(b==hunter) hunt(dt);
+            if(b==boss) ram(dt);
             if(b.kind==STAR) {
                 double course=atan2(delta(ship.y-b.y,H),delta(ship.x-b.x,width))+.94*sin(b.life*3);
                 b.vx+=(185*cos(course)-b.vx)*dt*3;
                 b.vy+=(185*sin(course)-b.vy)*dt*3;
             }
-            for(int j=0; j<i; j++) if(!rocks.get(j).entering) collide(b,rocks.get(j));
+            for(int j=0; j<i; j++) if(!rocks.get(j).entering && b!=boss && rocks.get(j)!=boss) collide(b,rocks.get(j));
         }
         for(int i=shots.size()-1; i>=0; i--) {
             Body s = shots.get(i);
@@ -473,17 +595,22 @@ class Arena {
             if(s.life<=0) shots.remove(i);
         }
         if(grace<=0) for(Body b: rocks) {
-            if(b==cargo || b.protection>0 || distance(b,ship)>b.r*.71f+19) continue;
+            if(b==cargo || b.protection>0 || distance(b,ship)>b.r*(b==boss?.87f:.71f)+19) continue;
             if(power[2]>0) {
-                if(b==hunter) {
+                if(b==hunter || b==boss) {
                     b.hp-=6;
                     b.flash=.15f;
                     grace=.75f;
                     if(b.hp<=0) destroy(b);
-                } else destroy(b);
+                } else {
+                    b.hp-=16;
+                    b.flash=.13f;
+                    grace=.45f;
+                    if(b.hp<=0) destroy(b);
+                }
                 break;
             }
-            hull=max(0,hull-(b.kind==1?2:1));
+            hull=max(0,hull-(b==boss || b.kind==1?2:1));
             shake = 13;
             grace = 2.7f;
             comboTime = 0;

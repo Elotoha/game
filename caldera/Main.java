@@ -12,9 +12,9 @@ import static fr.elotoha.caldera.Arena.*;
 
 public class Main extends Activity {
     Flight view;
-    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE"};
-    final MediaPlayer[] tracks=new MediaPlayer[3];
-    int selection;
+    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC"};
+    final MediaPlayer[] tracks=new MediaPlayer[titles.length];
+    int selection, activeTrack=-1;
     boolean foreground, preview;
     int voiceStream;
     long nextVoice;
@@ -38,6 +38,7 @@ public class Main extends Activity {
             tracks[0]=track(attrs,"eclipse");
             tracks[1]=track(attrs,"orbit");
             tracks[2]=track(attrs,"redline");
+            tracks[3]=track(attrs,"seismic");
             selection=getPreferences(0).getInt("track",0);
             view = new Flight();
             setContentView(view);
@@ -67,15 +68,18 @@ public class Main extends Activity {
 
     void volume() {
         boolean playing=foreground && view.mode!=2 && !muted;
+        if(playing) pool.autoResume();
+        else pool.autoPause();
         int choice=view.mode==0 && !preview?1:selection;
         float gain=view.mode==1?.69f:.46f;
         for(int i=0;i<tracks.length;i++) {
             MediaPlayer player=tracks[i];
             if(playing && i==choice) {
                 player.setVolume(gain,gain);
-                if(!player.isPlaying()) player.start();
-            } else if(player.isPlaying()) player.pause();
+                player.start();
+            } else if(i==activeTrack) player.pause();
         }
+        activeTrack=playing?choice:-1;
     }
 
     public void onWindowFocusChanged(boolean focus) {
@@ -94,7 +98,6 @@ public class Main extends Activity {
         foreground=false;
         view.pause();
         volume();
-        pool.autoPause();
         super.onPause();
     }
 
@@ -119,7 +122,9 @@ public class Main extends Activity {
         final Bitmap sky, atlas;
         final Bitmap[] models=new Bitmap[3];
         final Rect frame=new Rect();
-        final Path star=new Path();
+        final Bitmap fleet;
+        final Rect[] hulls={new Rect(9,0,616,585),new Rect(632,0,1254,560),
+            new Rect(0,587,601,1165),new Rect(604,562,1254,1205)};
         final ColorFilter[] tint={
             null,
             new ColorMatrixColorFilter(new float[]{
@@ -163,14 +168,9 @@ public class Main extends Activity {
                     models[i]=BitmapFactory.decodeStream(input);
                 }
             }
-            for(int i=0;i<14;i++) {
-                double a=i*PI/7;
-                float r=i%2==0?34:13;
-                float x=r*(float)cos(a), y=r*(float)sin(a);
-                if(i==0) star.moveTo(x,y);
-                else star.lineTo(x,y);
+            try(java.io.InputStream stream=getAssets().open("fleet.png")) {
+                fleet=BitmapFactory.decodeStream(stream);
             }
-            star.close();
             sky=BitmapFactory.decodeStream(getAssets().open("sky.jpg"));
             atlas=BitmapFactory.decodeStream(getAssets().open("atlas.png"));
 
@@ -215,7 +215,7 @@ public class Main extends Activity {
             float x=e.getX(index)/scale, y=e.getY(index)/scale;
             if(mode==3 && since<1.25f) return true;
             if(action==MotionEvent.ACTION_DOWN && mode==0 && abs(y-462)<27 && abs(x-w/2)<185) {
-                selection=(selection+(x<w/2?2:1))%tracks.length;
+                selection=(selection+(x<w/2?tracks.length-1:1))%tracks.length;
                 preview=true;
                 getPreferences(0).edit().putInt("track",selection).apply();
                 volume();
@@ -225,9 +225,9 @@ public class Main extends Activity {
                 release(0);
                 release(1);
             } else if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN) {
-                if(y<78 && x>w-112) {
+                if(y<78 && (mode==2?x<128:x>w-112)) {
                     if(mode==1) pause();
-                    else {
+                    else if(action==MotionEvent.ACTION_DOWN && since>.35f) {
                         muted=!muted;
                         getPreferences(0).edit().putBoolean("mute",muted).apply();
                         volume();
@@ -299,25 +299,44 @@ public class Main extends Activity {
             frame.set(left,top,left+224,top+224);
             rect.set(x-r,y-r,x+r,y+r);
             brush.setColor(white);
-            ColorFilter material=model==1 && kind==0?crystal:tint[kind];
+            ColorFilter material=kind==0?crystal:tint[kind];
             brush.setColorFilter(flash?hit:material);
             c.drawBitmap(models[model],frame,rect,brush);
             brush.setColorFilter(null);
         }
 
-        void enemy(Canvas c,Body b,float x,float y) {
+        void machine(Canvas c,Body b,float x,float y,int model,float radius) {
             c.save();
             c.translate(x,y);
             c.rotate((float)toDegrees(b.angle));
-            brush.setColor(0x66ff2266);
-            c.drawCircle(0,0,32,brush);
-            brush.setColor(0xffff4278);
-            c.drawPath(star,brush);
-            c.scale(.72f,.72f);
+            rect.set(-radius,-radius,radius,radius);
             brush.setColor(white);
-            c.drawPath(star,brush);
-            brush.setColor(b.flash>0?white:0xff2b0825);
-            c.drawCircle(0,0,11,brush);
+            if(b.flash>0) brush.setColorFilter(hit);
+            c.drawBitmap(fleet,hulls[model],rect,brush);
+            brush.setColorFilter(null);
+            c.restore();
+        }
+
+        void fortress(Canvas c,Body b,float x,float y) {
+            boolean locked=game.ramTime>=2.1f && game.ramTime<3.25f;
+            c.save();
+            c.translate(x,y);
+            if(locked) {
+                c.save();
+                c.rotate((float)toDegrees(game.ramAngle));
+                brush.setColor(0x33ff4d21);
+                c.drawRect(0,-92,410,92,brush);
+                brush.setColor(0xeaff9d4c);
+                brush.setStrokeWidth(3);
+                c.drawLine(105,0,410,0,brush);
+                c.restore();
+            }
+            machine(c,b,0,0,3,b.r);
+            arcs(c,78,locked?white:0xccff9429,-time*48,8,24);
+            float pulse=1+.12f*(float)sin(time*(locked?22:5));
+            brush.setColor(locked?0x99ff4f17:0x42ff9e22);
+            c.drawCircle(0,0,29*pulse,brush);
+            if(locked) ring(c,0,0,135*pulse,gold,3);
             c.restore();
         }
 
@@ -339,21 +358,8 @@ public class Main extends Activity {
                 c.drawLine(48,0,360,0,brush);
                 c.rotate(-(float)toDegrees(game.chargeAngle));
             }
-            ring(c,0,0,46,locked?white:armor,2);
-            if(game.variant==1) c.scale(1.13f,.78f);
-            if(game.variant==2) arcs(c,53,armor,-time*160,4,60);
-            c.rotate((float)toDegrees(b.angle));
-            c.scale(1.48f,1.48f);
-            brush.setColor(locked?white:armor);
-            c.drawPath(star,brush);
-            c.rotate(-2*(float)toDegrees(b.angle));
-            c.scale(.82f,.82f);
-            brush.setColor(gold);
-            c.drawPath(star,brush);
-            brush.setColor(0xff310e24);
-            c.drawCircle(0,0,16,brush);
-            brush.setColor(b.flash>0 || locked?white:0xffff4226);
-            c.drawCircle(0,0,10,brush);
+            machine(c,b,0,0,game.variant,56);
+            arcs(c,53,locked?white:armor,-time*105,4,36);
             c.restore();
             brush.setColor(0xdd240d20);
             c.drawRect(x-40,y-61,x+40,y-55,brush);
@@ -368,7 +374,7 @@ public class Main extends Activity {
             }
             float r=ship?35:b.r;
             // Adjust for the transparent border of each pre-rendered mesh.
-            if(!ship && b.r>65) r*=game.theme==1?1.01f:1.18f;
+            if(!ship && b.kind<STAR && b.r>65) r*=game.theme==1?1.01f:1.18f;
             float x=(b.x+w)%w, y=(b.y+H)%H;
             float ox=x<r?w:x>w-r?-w:0, oy=y<r?H:y>H-r?-H:0;
             if(b.entering) {
@@ -378,10 +384,23 @@ public class Main extends Activity {
             }
             for(int i=0;i<=(ox==0?0:1);i++) for(int j=0;j<=(oy==0?0:1);j++) {
                 float px=x+i*ox, py=y+j*oy;
-                if(ship) fighter(c,px,py,r,b.angle+1.571f);
+                if(ship) {
+                    fighter(c,px,py,r,b.angle+1.571f);
+                    modules(c,px,py,b.angle);
+                }
                 else if(b==game.hunter) hunter(c,b,px,py);
-                else if(b.kind==STAR) enemy(c,b,px,py);
-                else asteroid(c,game.theme,b.kind,px,py,r,b.angle,b.flash>0);
+                else if(b==game.boss) fortress(c,b,px,py);
+                else if(b.kind==STAR) machine(c,b,px,py,0,40);
+                else {
+                    asteroid(c,game.theme,b.kind,px,py,r,b.angle,b.flash>0);
+                    if(b.r>65 && b.hp<b.maxHp) {
+                        float top=py-b.r*.86f;
+                        brush.setColor(0xd4101523);
+                        c.drawRoundRect(px-35,top,px+35,top+5,2,2,brush);
+                        brush.setColor(b.kind==0?white:colors[b.kind]);
+                        c.drawRoundRect(px-35,top,px-35+70f*b.hp/b.maxHp,top+5,2,2,brush);
+                    }
+                }
             }
             if(!ship && b.protection>0) {
                 ring(c,x,y,r*.9f,0x99ffffff,1.6f);
@@ -548,10 +567,72 @@ public class Main extends Activity {
             c.restore();
         }
 
+        void modules(Canvas c,float x,float y,float angle) {
+            if(game.weapons==0) return;
+            c.save();
+            c.translate(x,y);
+            c.rotate((float)toDegrees(angle)+90);
+            for(int side=-1;side<=1;side+=2) {
+                c.save();
+                c.scale(side,1);
+                brush.setColor(0xff314058);
+                c.drawRoundRect(18,-12,30,19,4,4,brush);
+                brush.setColor(0xffcbd9ee);
+                c.drawRoundRect(21,-26,27,15,2,2,brush);
+                brush.setColor(blue);
+                c.drawRect(22,-29,26,-22,brush);
+                if(game.weapons>=2) {
+                    c.save();
+                    c.rotate(39);
+                    brush.setColor(0xff8e4521);
+                    c.drawRoundRect(-5,-33,5,-12,3,3,brush);
+                    brush.setColor(gold);
+                    c.drawRect(-4,-34,4,-28,brush);
+                    c.restore();
+                }
+                if(game.weapons>=3) {
+                    brush.setColor(0xff182336);
+                    c.drawCircle(27,16,8,brush);
+                    ring(c,27,16,7,0xffac9dff,2);
+                    brush.setColor(white);
+                    c.drawCircle(27,16,2+3*(1-game.pulseDelay/4.2f),brush);
+                }
+                c.restore();
+            }
+            c.restore();
+        }
+
+        void shock(Canvas c,Body wave) {
+            int alpha=(int)(220*(1-wave.r/300));
+            for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) {
+                float x=wave.x+i*w, y=wave.y+j*H;
+                if(x < -wave.r || x>w+wave.r || y < -wave.r || y>H+wave.r) continue;
+                ring(c,x,y,wave.r,Color.argb(alpha,177,154,255),4);
+                ring(c,x,y,wave.r*.92f,Color.argb(alpha/2,112,215,255),10);
+            }
+        }
+
         void playfield(Canvas c) {
             Body ship=game.ship;
             for(Body b:game.rocks) drawBody(c,b,false);
+            if(game.pulse.r>0) shock(c,game.pulse);
             for(Body blast:game.blasts) explosion(c,blast);
+            for(Body chip:game.debris) {
+                float fade=min(1,chip.life*3);
+                int index=((int)(chip.angle*10))&63;
+                int left=index%8*224, top=index/8*224;
+                frame.set(left+53,top+67,left+161,top+141);
+                c.save();
+                c.translate(chip.x,chip.y);
+                c.rotate((float)toDegrees(chip.angle));
+                rect.set(-chip.r,-chip.r*.56f,chip.r,chip.r*.56f);
+                brush.setColor(white);
+                brush.setAlpha((int)(255*fade));
+                brush.setColorFilter(tint[chip.kind]);
+                c.drawBitmap(models[chip.texture],frame,rect,brush);
+                brush.setColorFilter(null);
+                c.restore();
+            }
             for(Body p:game.sparks) {
                 brush.setColor(colors[p.kind]);
                 brush.setAlpha(min(255,(int)(p.life*520)));
@@ -559,6 +640,18 @@ public class Main extends Activity {
                 c.drawLine(p.x,p.y,p.x-p.vx*.028f,p.y-p.vy*.028f,brush);
             }
             for(Body b:game.shots) {
+                if(b.kind==FLAME) {
+                    float age=1-b.life/.34f;
+                    c.save();
+                    c.translate(b.x,b.y);
+                    c.rotate((float)toDegrees(b.angle));
+                    brush.setColor(Color.argb((int)(165*(1-age)),255,76,15));
+                    c.drawOval(-24,-8-9*age,18,8+9*age,brush);
+                    brush.setColor(Color.argb((int)(255*(1-age)),255,227,99));
+                    c.drawOval(-17,-5,13,5,brush);
+                    c.restore();
+                    continue;
+                }
                 if(b.kind==PLASMA) {
                     brush.setColor(0x66ff4321);
                     c.drawCircle(b.x,b.y,17,brush);
@@ -610,8 +703,20 @@ public class Main extends Activity {
                 label(c,"ALERTE   /   "+hunters[game.variant],w/2,163,26,colors[0],true);
             if(game.cargoDelay>0 && game.cargoDelay<=1.3f)
                 label(c,"TRANSPORT   /   BONUS",w/2,163,23,gold,true);
-            if(game.banner>0) label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+themes[game.theme]:"ALERTE   /   ÉTOILE",
-                w/2,163,28,game.incoming?white:colors[0],true);
+            if(game.banner>0) {
+                String title=game.sector%5==0?"COLOSSE":themes[game.theme];
+                label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+title:"ALERTE   /   ÉTOILE",
+                    w/2,163,28,game.incoming?white:colors[0],true);
+                if(game.incoming && game.sector>=2 && game.sector<=4)
+                    label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
+            }
+            if(game.boss!=null) {
+                label(c,"COLOSSE",w/2,94,14,gold,false);
+                brush.setColor(0xcc341017);
+                c.drawRect(w/2-115,100,w/2+115,108,brush);
+                brush.setColor(colors[0]);
+                c.drawRect(w/2-115,100,w/2-115+230f*game.boss.hp/game.bossHealth,108,brush);
+            }
             int row=0;
             for(int i=0;i<names.length;i++) if(game.power[i]>0 && i!=MOTOR)
                 label(c,names[i]+(i==3?"":"  "+(int)ceil(game.power[i])),w-184,40+24*row++,15,colors[i],false);
@@ -634,7 +739,7 @@ public class Main extends Activity {
                 asteroid(c,2,2,.8f*w,97,46,time*.15f,false);
                 fighter(c,w/2,112+5*(float)sin(time*2),49,.32f);
             } else c.drawColor(0xb2040919);
-            label(c,muted?"SON  ×":"SON  +",w-64,43,15,white,false);
+            label(c,muted?"SON  ×":"SON  +",mode==2?64:w-64,43,15,white,false);
             label(c,mode==0?"C A L D E R A":mode==2?"PAUSE":"IMPACT",w/2,259,
                   mode==0?min(88,w*.078f):min(79,w*.084f),white,true);
             label(c,mode==0?"RECORD   "+record:"SECTEUR   "+game.sector+"     /     SCORE   "+game.score,
