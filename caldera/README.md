@@ -2,21 +2,21 @@
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 
-[Télécharger Caldera 1.1](../downloads/caldera-v1.1.apk)
+[Télécharger Caldera 1.2](../downloads/caldera-v1.2.apk)
 
 Sur la moitié gauche, pose le pouce puis déplace-le pour appliquer une poussée. Relâche pour dériver ou pousse à contre-sens pour freiner. Sur la moitié droite, maintiens pour tirer et glisse pour orienter le canon. Le point de départ de chaque geste sert de centre au joystick.
 
 Chaque secteur a un thème (magma, cristal ou basalte). Une double sonnerie annonce les arrivées par les bords. Les roches bleues sont plus rapides et enlèvent deux points de coque. Les dorées résistent trois fois plus longtemps. Les fragments sont protégés pendant 0,58 seconde. Les étoiles roses poursuivent le vaisseau dans les secteurs pairs.
 
-Détruis toutes les cibles avant la fin du compte à rebours. La limite diminue de deux secondes à chaque secteur, de 59 à 30 secondes. À 20 secondes de la fin, Redline prend le relais d’Orbit. La fin du chrono termine la partie. Les destructions espacées de moins de 2,4 secondes multiplient le score jusqu’à ×8.
+Détruis toutes les cibles avant la fin du compte à rebours. La limite diminue de deux secondes à chaque secteur, de 42 à 30 secondes. À 20 secondes de la fin, Redline prend le relais d’Orbit. À zéro, le Traqueur rejoint les cibles restantes. Il marque un arrêt et trace sa trajectoire avant de charger. Esquive sur le côté puis profite de son ralentissement pour riposter. Détruis toutes les cibles pour passer au secteur suivant, sans nouvelle limite de temps. Les destructions espacées de moins de 2,4 secondes multiplient le score jusqu’à ×8.
 
 Approche-toi des capsules pour les attirer. Les effets peuvent se cumuler.
 
 - M améliore la vitesse, la poussée et la rotation jusqu’à trois fois par partie.
-- III active le tir triple pendant 12 secondes.
-- » double la cadence pendant 12 secondes.
-- P lance des boules de plasma à courte portée pendant 12 secondes.
-- ▲ lance automatiquement des missiles guidés pendant 12 secondes.
+- III active le tir triple pendant 9 secondes.
+- » double la cadence pendant 9 secondes.
+- P lance des boules de plasma à courte portée pendant 9 secondes.
+- ▲ lance automatiquement des missiles guidés pendant 9 secondes.
 - ◈ pulvérise les roches au contact pendant 4 secondes.
 - + répare un point de coque.
 

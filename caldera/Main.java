@@ -311,6 +311,37 @@ public class Main extends Activity {
             c.restore();
         }
 
+        void hunter(Canvas c,Body b,float x,float y) {
+            c.save();
+            c.translate(x,y);
+            boolean locked=game.chargeTime>=1.6f && game.chargeTime<2.35f;
+            if(locked) {
+                c.rotate((float)toDegrees(game.chargeAngle));
+                brush.setColor(0xaaff6246);
+                brush.setStrokeWidth(3);
+                c.drawLine(48,0,360,0,brush);
+                c.rotate(-(float)toDegrees(game.chargeAngle));
+            }
+            ring(c,0,0,46,locked?white:0xaaff5735,2);
+            c.rotate((float)toDegrees(b.angle));
+            c.scale(1.48f,1.48f);
+            brush.setColor(locked?white:0xffff4c29);
+            c.drawPath(star,brush);
+            c.rotate(-2*(float)toDegrees(b.angle));
+            c.scale(.82f,.82f);
+            brush.setColor(gold);
+            c.drawPath(star,brush);
+            brush.setColor(0xff310e24);
+            c.drawCircle(0,0,16,brush);
+            brush.setColor(b.flash>0 || locked?white:0xffff4226);
+            c.drawCircle(0,0,10,brush);
+            c.restore();
+            brush.setColor(0xdd240d20);
+            c.drawRect(x-40,y-61,x+40,y-55,brush);
+            brush.setColor(gold);
+            c.drawRect(x-40,y-61,x-40+80f*b.hp/game.hunterHealth,y-55,brush);
+        }
+
         void drawBody(Canvas c,Body b,boolean ship) {
             float r=ship?35:b.r;
             float x=(b.x+w)%w, y=(b.y+H)%H;
@@ -323,6 +354,7 @@ public class Main extends Activity {
             for(int i=0;i<=(ox==0?0:1);i++) for(int j=0;j<=(oy==0?0:1);j++) {
                 float px=x+i*ox, py=y+j*oy;
                 if(ship) fighter(c,px,py,r,b.angle+1.571f);
+                else if(b==game.hunter) hunter(c,b,px,py);
                 else if(b.kind==STAR) enemy(c,b,px,py);
                 else asteroid(c,game.theme,b.kind,px,py,r,b.angle,b.flash>0);
             }
@@ -391,8 +423,12 @@ public class Main extends Activity {
             c.drawRoundRect(37,24,37+32.4f*game.hull,38,5,5,brush);
             label(c,"COQUE  "+game.hull+"/5    M "+game.engine,118,62,13,white,false);
             label(c,themes[game.theme]+"  "+game.sector,118,84,14,gold,false);
-            label(c,""+(int)ceil(game.remaining)+" s",w/2,43,33,game.remaining<=10?colors[0]:white,true);
+            if(game.remaining==0)
+                label(c,game.hunter==null?"PROLONGATION":"TRAQUEUR",w/2,40,20,colors[0],true);
+            else label(c,""+(int)ceil(game.remaining)+" s",w/2,43,33,game.remaining<=10?colors[0]:white,true);
             label(c,""+game.score+(game.comboTime>0?"   ×"+game.combo:""),w/2,68,16,gold,true);
+            if(game.remaining>0 && game.remaining<=1.5f)
+                label(c,"ALERTE   /   TRAQUEUR",w/2,163,26,colors[0],true);
             if(game.banner>0) label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+themes[game.theme]:"ALERTE   /   ÉTOILE",
                 w/2,163,28,game.incoming?white:colors[0],true);
             int row=0;
@@ -418,7 +454,7 @@ public class Main extends Activity {
                 fighter(c,w/2,112+5*(float)sin(time*2),49,.32f);
             } else c.drawColor(0xb2040919);
             label(c,muted?"SON  ×":"SON  +",w-64,43,15,white,false);
-            label(c,mode==0?"C A L D E R A":mode==2?"PAUSE":game.timeout?"TEMPS ÉCOULÉ":"IMPACT",w/2,259,
+            label(c,mode==0?"C A L D E R A":mode==2?"PAUSE":"IMPACT",w/2,259,
                   mode==0?min(88,w*.078f):min(79,w*.084f),white,true);
             label(c,mode==0?"RECORD   "+record:"SECTEUR   "+game.sector+"     /     SCORE   "+game.score,
                   w/2,308,18,blue,false);

@@ -15,9 +15,13 @@ class Arena {
     float width, thrustX, thrustY, cooldown, grace, shake, banner, comboTime;
     float[] power = new float[names.length];
     int hull, score, sector, kills, combo;
-    boolean firing, timeout, incoming;
+    boolean firing, incoming;
     float aim, remaining, enemyDelay, missileDelay, rumbleDelay;
     int engine, theme, drops;
+    static final int HUNTER=4;
+    Body hunter;
+    float chargeTime, chargeAngle;
+    int hunterHealth;
     static final int STAR=3, MOTOR=4, PLASMA=5, MISSILE=6;
     static final int[] rewards={MOTOR,0,2,PLASMA,1,MISSILE,3};
     static final String[] themes={"MAGMA","CRISTAL","BASALTE"};
@@ -61,7 +65,7 @@ class Arena {
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
         engine = drops = 0;
-        timeout = false;
+
         missileDelay = rumbleDelay = 0;
         score = sector = kills = combo = 0;
         power = new float[names.length];
@@ -76,7 +80,8 @@ class Arena {
         sector++;
         theme = (sector-1)%3;
         banner = 1.65f;
-        remaining = max(30,59-(sector-1)*2);
+        hunter=null;
+        remaining = max(30,44-sector*2);
         incoming = true;
         enemyDelay = sector%2==0?6:-1;
         shots.clear();
@@ -85,23 +90,31 @@ class Arena {
         sound(ALARM,width/2,1);
     }
 
-    void arrive(boolean enemy) {
-        int count = enemy?1:min(4,2+(sector-1)/3);
+    void arrive(int type) {
+        boolean enemy=type==STAR || type==HUNTER;
+        int count = enemy?1:sector<4?2:sector<9?3:4;
         int edge = random.nextInt(4);
         for(int i=0;i<count;i++) {
             Body b = new Body();
-            float radius = enemy?31:94-random.nextFloat()*5;
+            float radius = type==HUNTER?51:enemy?31:94-random.nextFloat()*5;
             float offset = .25f+random.nextFloat()*.5f;
             int side = (edge+i)%4;
             b.x = side==0?-radius:side==2?width+radius:width*offset;
             b.y = side==1?-radius:side==3?H+radius:H*offset;
             b.entering = true;
-            b.kind = enemy?STAR:i==0?0:(sector+i)%3;
-            float speed = enemy?163:(32+min(90,sector*6))*(b.kind==1?1.55f:1);
+            b.kind = enemy?type:i==1?2:i==2?1:0;
+            float speed = enemy?163:(32+min(40,sector*4))*(b.kind==1?1.55f:1);
             double direction = atan2(H/2-b.y,width/2-b.x);
             b.vx = speed*(float)cos(direction);
             b.vy = speed*(float)sin(direction);
             rock(b,radius);
+            if(type==HUNTER) {
+                hunter=b;
+                hunterHealth=32+min(12,sector);
+                b.hp=hunterHealth;
+                b.spin=2.2f;
+                chargeTime=0;
+            }
         }
     }
 
@@ -173,6 +186,10 @@ class Arena {
             item.life = 11;
             items.add(item);
         }
+        if(b==hunter) {
+            hunter=null;
+            return;
+        }
         if (b.r<35) return;
         double direction = atan2(b.vy,b.vx)+PI/2+random.nextDouble()-.5;
         for(int side : new int[]{-1,1}) {
@@ -226,6 +243,27 @@ class Arena {
         missile.vy=470*(float)sin(missile.angle);
     }
 
+    // Lock the attack direction during the warning, then coast after the dash.
+    void hunt(float dt) {
+        float previous=chargeTime;
+        chargeTime=(chargeTime+dt)%3.8f;
+        if(chargeTime<1.6f) {
+            double course=atan2(delta(ship.y-hunter.y,H),delta(ship.x-hunter.x,width));
+            hunter.vx+=(142*cos(course)-hunter.vx)*dt*4;
+            hunter.vy+=(142*sin(course)-hunter.vy)*dt*4;
+        } else if(chargeTime<2.35f) {
+            if(previous<1.6f)
+                chargeAngle=(float)atan2(delta(ship.y-hunter.y,H),delta(ship.x-hunter.x,width));
+            hunter.vx=hunter.vy=0;
+        } else if(chargeTime<3.12f) {
+            hunter.vx=470*(float)cos(chargeAngle);
+            hunter.vy=470*(float)sin(chargeAngle);
+        } else {
+            hunter.vx*=1-6*dt;
+            hunter.vy*=1-6*dt;
+        }
+    }
+
     void update(float dt) {
         rumbleDelay-=dt;
         missileDelay-=dt;
@@ -236,16 +274,14 @@ class Arena {
             }
             incoming=false;
             banner=0;
-            arrive(false);
+            arrive(0);
             grace=2;
         }
-        remaining-=dt;
-        if(remaining<=0) {
-            remaining=0;
-            timeout=true;
-            hull=0;
-            sound(HIT,ship.x,.8f);
-            return;
+        if(remaining>0) {
+            float before=remaining;
+            remaining=max(0,remaining-dt);
+            if(before>1.5f && remaining<=1.5f) sound(ALARM,width/2,.84f);
+            if(remaining==0) arrive(HUNTER);
         }
         if(enemyDelay>0) {
             enemyDelay-=dt;
@@ -253,7 +289,7 @@ class Arena {
                 banner=1.5f;
                 sound(ALARM,width/2,1.18f);
             }
-        } else if(banner>0 && banner<=dt && sector%2==0) arrive(true);
+        } else if(banner>0 && banner<=dt && sector%2==0) arrive(STAR);
         float rotation=(3.4f+engine*1.6f)*dt;
         float turn=delta(aim-ship.angle,(float)(PI*2));
         ship.angle+=max(-rotation,min(rotation,turn));
@@ -306,7 +342,7 @@ class Arena {
             }
             if(d<35) {
                 if(p.kind==MOTOR) engine=min(3,engine+1);
-                power[p.kind] = p.kind==3?1.6f:p.kind==2?4:12;
+                power[p.kind] = p.kind==3?1.6f:p.kind==2?4:9;
                 if(p.kind==3) hull = min(5,hull+1);
                 sound(VOICE+p.kind,width/2,1);
                 burst(p,24,1);
@@ -317,6 +353,7 @@ class Arena {
             Body b = rocks.get(i);
             b.move(dt,width);
             if(b.entering) continue;
+            if(b==hunter) hunt(dt);
             if(b.kind==STAR) {
                 double course=atan2(delta(ship.y-b.y,H),delta(ship.x-b.x,width))+.94*sin(b.life*3);
                 b.vx+=(185*cos(course)-b.vx)*dt*3;
@@ -348,12 +385,17 @@ class Arena {
         if(grace<=0) for(Body b: rocks) {
             if(b.protection>0 || distance(b,ship)>b.r*.71f+19) continue;
             if(power[2]>0) {
-                destroy(b);
+                if(b==hunter) {
+                    b.hp-=6;
+                    b.flash=.15f;
+                    grace=.75f;
+                    if(b.hp<=0) destroy(b);
+                } else destroy(b);
                 break;
             }
             hull=max(0,hull-(b.kind==1?2:1));
             shake = 13;
-            grace = 2.1f;
+            grace = 2.7f;
             comboTime = 0;
             ship.vx = b.vx*.6f+delta(ship.x-b.x,width)*4;
             ship.vy = b.vy*.6f+delta(ship.y-b.y,H)*4;
@@ -361,6 +403,6 @@ class Arena {
             sound(HIT,ship.x,.85f);
             break;
         }
-        if(rocks.isEmpty()) wave();
+        if(hull>0 && rocks.isEmpty()) wave();
     }
 }
