@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 sdk=${ANDROID_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}
 export PATH="${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}:$PATH"
-apk=../downloads/caldera-v1.2.apk
+apk=../downloads/caldera-v1.3.apk
 mkdir "$tmp/classes"
 if [ -n "${ECJ:-}" ]; then
     java -jar "$ECJ" -8 -proc:none -classpath "$sdk" -d "$tmp/classes" Main.java Arena.java
