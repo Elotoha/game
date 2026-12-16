@@ -12,9 +12,9 @@ import static fr.elotoha.caldera.Arena.*;
 
 public class Main extends Activity {
     Flight view;
-    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN","GRAVITY WELL TOLL"};
+    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN","GRAVITY WELL TOLL","IGNITE THE DRIVE"};
     final MediaPlayer[] tracks=new MediaPlayer[titles.length];
-    static final int DESTIN=4, GRAVITY=5;
+    static final int DESTIN=4, GRAVITY=5, IGNITE=6;
     int menuTrack=1;
     int selection, activeTrack=-1;
     boolean foreground, preview;
@@ -32,7 +32,7 @@ public class Main extends Activity {
         muted = getPreferences(0).getBoolean("mute",false);
         AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build();
         pool = new SoundPool.Builder().setMaxStreams(14).setAudioAttributes(attrs).build();
-        String[] clips = {"pulse","fracture","impact","alarm","voice0","voice1","voice2","voice3","voice4","voice5","voice6","voice7"};
+        String[] clips = {"pulse","fracture","impact","alarm","voice0","voice1","voice2","voice3","voice4","voice5","voice6","voice7","voice8"};
         try {
             for(int i=0;i<clips.length;i++) try(AssetFileDescriptor fd=getAssets().openFd(clips[i]+".ogg")) {
                 sounds[i] = pool.load(fd,1);
@@ -43,6 +43,7 @@ public class Main extends Activity {
             tracks[3]=track(attrs,"seismic.ogg");
             tracks[DESTIN]=track(attrs,"course_contre_le_destin.mp3");
             tracks[GRAVITY]=track(attrs,"gravity_well_toll.mp3");
+            tracks[IGNITE]=track(attrs,"ignite_the_drive.mp3");
             selection=getPreferences(0).getInt("track",DESTIN);
             view = new Flight();
             setContentView(view);
@@ -132,14 +133,16 @@ public class Main extends Activity {
 
     class Flight extends View {
         final int blue=0xff68ebff, gold=0xffffb85d, white=0xfff3f9ff;
-        final int[] colors={0xffff763c,blue,gold,0xff85ffc1,0xffab9bff,0xffff827a,0xffa6ff79,0xffff597e};
-        final String[] symbols={"III","»","◈","+","M","P","▲","L"};
+        final int[] colors={0xffff763c,blue,gold,0xff85ffc1,0xffab9bff,0xffff827a,0xffa6ff79,0xffff597e,0xffffda63};
+        final String[] symbols={"III","»","◈","+","M","P","▲","L","★"};
         final Paint brush = new Paint(7);
         final RectF rect = new RectF();
         final Bitmap sky, atlas;
         final Bitmap[] models=new Bitmap[3];
         final Rect frame=new Rect();
-        final Bitmap fleet,armada;
+        final Bitmap fleet,armada,titanAtlas,novaSprite;
+        final Rect[] titanTiles={new Rect(0,0,624,520),new Rect(630,0,1254,520),
+            new Rect(0,521,630,1254),new Rect(635,528,1254,1148)};
         final Rect[] newHulls={new Rect(32,0,600,570),new Rect(662,32,1222,558),
             new Rect(0,584,628,1218),new Rect(632,613,1249,1161)};
         final Rect[] hulls={new Rect(9,0,616,585),new Rect(632,0,1254,560),
@@ -180,6 +183,12 @@ public class Main extends Activity {
         Flight() throws IOException {
             super(Main.this);
             createMesh();
+            try(java.io.InputStream stream=getAssets().open("nova.png")) {
+                novaSprite=BitmapFactory.decodeStream(stream);
+            }
+            try(java.io.InputStream stream=getAssets().open("titan.png")) {
+                titanAtlas=BitmapFactory.decodeStream(stream);
+            }
             try(java.io.InputStream stream=getAssets().open("armada.png")) {
                 armada=BitmapFactory.decodeStream(stream);
             }
@@ -360,13 +369,33 @@ public class Main extends Activity {
             rect.set(-radius,-radius,radius,radius);
             brush.setColor(white);
             if(b.flash>0) brush.setColorFilter(hit);
-            if(model>=4) c.drawBitmap(armada,newHulls[model-4],rect,brush);
+            if(model>=8) c.drawBitmap(titanAtlas,titanTiles[model-8],rect,brush);
+            else if(model>=4) c.drawBitmap(armada,newHulls[model-4],rect,brush);
             else c.drawBitmap(fleet,hulls[model],rect,brush);
             brush.setColorFilter(null);
             c.restore();
         }
 
         void fortress(Canvas c,Body b,float x,float y) {
+            if(game.titan) {
+                machine(c,b,x,y,10,b.r);
+                c.save();
+                c.translate(x,y);
+                arcs(c,64,0xaaff57ce,time*51,6,42);
+                arcs(c,72,white,-time*37,6,12);
+                brush.setColor(0x66ff38d0);
+                c.drawCircle(0,0,24+6*(float)sin(time*8),brush);
+                if(game.bladeTime>=2 && game.bladeTime<2.8f) {
+                    c.rotate((float)toDegrees(game.bladeAngle));
+                    brush.setColor(0x50ff2780);
+                    c.drawRect(121,-40,510,40,brush);
+                    brush.setColor(0xffff6cb1);
+                    brush.setStrokeWidth(3);
+                    c.drawLine(130,0,510,0,brush);
+                }
+                c.restore();
+                return;
+            }
             boolean locked=game.ramTime>=2.1f && game.ramTime<3.25f;
             c.save();
             c.translate(x,y);
@@ -407,8 +436,11 @@ public class Main extends Activity {
                 c.drawLine(48,0,360,0,brush);
                 c.rotate(-(float)toDegrees(b.chargeAngle));
             }
-            machine(c,b,0,0,b.variant>=3?b.variant+1:b.variant,56);
-            arcs(c,53,locked?white:armor,-time*105,4,36);
+            int model=b.variant>=INTERCEPTOR?8+b.variant-INTERCEPTOR:b.variant>=3?b.variant+1:b.variant;
+            if(b.variant==INTERCEPTOR) armor=blue;
+            if(b.variant==SCARAB) armor=0xffafff57;
+            machine(c,b,0,0,model,b.r*1.1f);
+            arcs(c,b.r+2,locked?white:armor,-time*105,4,36);
             c.restore();
             brush.setColor(0xdd240d20);
             c.drawRect(x-40,y-61,x+40,y-55,brush);
@@ -759,6 +791,14 @@ public class Main extends Activity {
         void playfield(Canvas c) {
             Body ship=game.ship;
             for(Body b:game.rocks) drawBody(c,b,false);
+            if(game.titan && game.boss!=null && !game.boss.entering) {
+                Body plate=game.blade;
+                for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) {
+                    float x=plate.x+i*w, y=plate.y+j*H;
+                    if(x < -82 || y < -82 || x>w+82 || y>H+82) continue;
+                    machine(c,plate,x,y,11,82);
+                }
+            }
             for(Tremor orb:game.tremors) seismic(c,orb);
             beam(c,ship);
             if(game.pulse.r>0) shock(c,game.pulse);
@@ -811,7 +851,7 @@ public class Main extends Activity {
                     missile(c,b);
                     continue;
                 }
-                brush.setColor(0x6872eaff);
+                brush.setColor(b.kind==NOVA?0xafffa21b:0x6872eaff);
                 brush.setStrokeWidth(9);
                 c.drawLine(b.x,b.y,b.x-b.vx*.023f,b.y-b.vy*.023f,brush);
                 brush.setColor(white);
@@ -823,6 +863,22 @@ public class Main extends Activity {
                 capsule(c,p);
             }
             if(game.hull>0) {
+                if(game.power[NOVA]>0) {
+                    Body n=game.nova;
+                    c.save();
+                    c.translate(n.x,n.y);
+                    c.rotate(90+(float)toDegrees(n.angle));
+                    brush.setColor(0x31ffcf48);
+                    c.drawCircle(0,0,22+2*(float)sin(time*7),brush);
+                    for(int x=-6;x<=6;x+=12) {
+                        brush.setColor(0x9953faff);
+                        c.drawOval(x-3,11,x+3,24+4*(float)sin(time*39),brush);
+                    }
+                    rect.set(-20,-20,20,20);
+                    brush.setColor(white);
+                    c.drawBitmap(novaSprite,null,rect,brush);
+                    c.restore();
+                }
                 propulsion(c,ship);
                 drawBody(c,ship,true);
                 if(game.power[2]>0 || game.grace>0) shield(c,ship);
@@ -845,14 +901,18 @@ public class Main extends Activity {
             if(game.cargoDelay>0 && game.cargoDelay<=1.3f)
                 label(c,"TRANSPORT   /   BONUS",w/2,163,23,gold,true);
             if(game.banner>0) {
-                String title=game.sector%5==0?bosses[game.frost?1:0]:themes[game.theme];
+                String title=game.sectorTitle();
                 label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+title:game.squad==STAR?"ALERTE   /   ÉTOILES":"ALERTE   /   TRAQUEUR",
                     w/2,163,28,game.incoming?white:colors[0],true);
                 if(game.incoming && game.sector>=2 && game.sector<=4)
                     label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
+                if(game.incoming && game.sector==6)
+                    label(c,"+  MISSILES RAPIDES",w/2,198,18,gold,false);
+                if(game.incoming && game.sector==8)
+                    label(c,"+  FLAMMES CONTINUES",w/2,198,18,gold,false);
             }
             if(game.boss!=null) {
-                label(c,bosses[game.frost?1:0],w/2,94,14,gold,false);
+                label(c,game.bossName(),w/2,94,14,gold,false);
                 brush.setColor(0xcc341017);
                 c.drawRect(w/2-115,100,w/2+115,108,brush);
                 brush.setColor(colors[0]);
@@ -870,10 +930,10 @@ public class Main extends Activity {
                 brush.setStyle(Paint.Style.FILL);
             }
             if(game.power[LASER]>0 && game.beamLocked)
-                label(c,"RELÂCHE LE TIR",w/2,H-42,16,white,true);
+                label(c,"RECHARGE LASER",w/2,H-42,16,white,true);
             int row=0;
             for(int i=0;i<names.length;i++) if(game.power[i]>0 && i!=MOTOR)
-                label(c,names[i]+(i==3?"":"  "+(int)ceil(game.power[i])),w-184,40+24*row++,15,colors[i],false);
+                label(c,(i==MISSILE && game.rapidMissiles?"MISSILES II":names[i])+(i==3?"":"  "+(int)ceil(game.power[i])),w-184,40+24*row++,15,colors[i],false);
             brush.setColor(white);
             for(int i=0;i<2;i++) c.drawRect(w-64+11*i,24,w-58+11*i,46,brush);
             for(int i=0;i<2;i++) {
