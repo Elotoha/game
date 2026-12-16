@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 2.1](../downloads/caldera-v2.1.apk)
+[Télécharger Caldera 2.2](../downloads/caldera-v2.2.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -61,3 +61,6 @@ Les rotations des maillages texturés sont précalculées avec `rocks.py` (Moder
 Pour recréer Seismic (176 BPM), lancer `python seismic.py` avec NumPy, SciPy et FFmpeg. Pour recréer Éclipse, lancer `python eclipse.py` avec pyFluidSynth, la banque TimGM6mb, NumPy, SciPy et FFmpeg. Pour les animations de feu, lancer `python fire.py` avec Pillow, NumPy et SciPy.
 
 Pour recalculer le diamant, lancer `python diamond.py` depuis ce dossier avec Pillow et g++ (C++17, OpenMP). Le moteur de rendu de `diamond.cpp` trace les rayons dans un octaèdre tronqué, avec réfraction par canal, réflexions internes, absorption et reflets du ciel du jeu. Les 64 vues de `assets/rock3.webp` gardent une transparence partielle. Le téléphone superpose ces images au décor sans recalculer les rayons.
+
+## 2.2 · Son
+Les morceaux s’enchaînent en fondu. Iron Crown accompagne les boss. Les dix dernières secondes ajoutent des percussions. Le mixage laisse la place aux annonces et aux grosses explosions. Les matériaux ont leurs propres sons. Les missiles, impacts et fractures importantes déclenchent des vibrations. Régénérer les sons et Iron Crown avec `python ambience.py`.

@@ -13,7 +13,7 @@ import static fr.elotoha.caldera.Arena.*;
 public class Main extends Activity {
     Flight view;
     final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN","GRAVITY WELL TOLL","IGNITE THE DRIVE"};
-    final MediaPlayer[] tracks=new MediaPlayer[titles.length];
+    final MediaPlayer[] tracks=new MediaPlayer[titles.length+1];
     static final int DESTIN=4, GRAVITY=5, IGNITE=6;
     int menuTrack=1;
     int selection, activeTrack=-1;
@@ -22,7 +22,7 @@ public class Main extends Activity {
     long nextVoice;
     final java.util.ArrayDeque<Integer> announcements=new java.util.ArrayDeque<>();
     SoundPool pool;
-    int[] sounds = new int[VOICE+names.length];
+    int[] sounds = new int[JET+1];
     boolean muted;
 
     protected void onCreate(Bundle state) {
@@ -32,7 +32,9 @@ public class Main extends Activity {
         muted = getPreferences(0).getBoolean("mute",false);
         AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build();
         pool = new SoundPool.Builder().setMaxStreams(14).setAudioAttributes(attrs).build();
-        String[] clips = {"pulse","fracture","impact","alarm","voice0","voice1","voice2","voice3","voice4","voice5","voice6","voice7","voice8"};
+        String[] clips = {"pulse","fracture","impact","alarm","voice0","voice1","voice2","voice3","voice4","voice5","voice6","voice7","voice8",
+            "voice9","voice10","voice11","voice12","voice13","voice14",
+            "shale","frost","metal","prism","collapse","pass","ray","urgency","jet"};
         try {
             for(int i=0;i<clips.length;i++) try(AssetFileDescriptor fd=getAssets().openFd(clips[i]+".ogg")) {
                 sounds[i] = pool.load(fd,1);
@@ -44,6 +46,8 @@ public class Main extends Activity {
             tracks[DESTIN]=track(attrs,"course_contre_le_destin.mp3");
             tracks[GRAVITY]=track(attrs,"gravity_well_toll.mp3");
             tracks[IGNITE]=track(attrs,"ignite_the_drive.mp3");
+            tracks[titles.length]=track(attrs,"crown.ogg");
+            tracks[titles.length].setLooping(true);
             selection=getPreferences(0).getInt("track",DESTIN);
             view = new Flight();
             setContentView(view);
@@ -66,38 +70,97 @@ public class Main extends Activity {
     void announce() {
         long now=android.os.SystemClock.uptimeMillis();
         if(view.mode==1 && !announcements.isEmpty() && now>=nextVoice) {
-            voiceStream=pool.play(sounds[announcements.remove()],1,1,3,0,1.02f);
-            nextVoice=now+1250;
+            voiceStream=pool.play(sounds[announcements.remove()],voiceLevel,voiceLevel,3,0,1.02f);
+            nextVoice=now+1350;
+            duck=.94f;
         }
     }
 
     void advanceTrack(MediaPlayer finished) {
         if(activeTrack<0 || tracks[activeTrack]!=finished) return;
-        int next=(activeTrack+1)%tracks.length;
+        int next=(activeTrack+1)%titles.length;
         activeTrack=-1;
         // Automatic transitions leave the user's saved starting track intact.
         if(view.mode==0 && !preview) menuTrack=next;
         else selection=next;
-        tracks[next].seekTo(0);
+        if(fadeTrack!=next) tracks[next].seekTo(0);
+        fadeTrack=-1;
         volume();
+    }
+
+    int fadeTrack=-1, rayStream, beatStream;
+    float duck, closeDelay, mixerTick;
+    int vibration=1;
+    float musicLevel=1, effectsLevel=1, voiceLevel=1;
+
+    int choice() {
+        if(view.mode==1 && view.game.sector%5==0) return titles.length;
+        return view.mode==0 && !preview?menuTrack:selection;
+    }
+
+    void gain(int i,float envelope) {
+        float level=(view.mode==1?.69f:.46f)*musicLevel*envelope;
+        level*=i==DESTIN?.87f:i==GRAVITY?.82f:1;
+        level*=1-.47f*min(1,duck*2);
+        tracks[i].setVolume(level,level);
     }
 
     void volume() {
         boolean playing=foreground && view.mode!=2 && !muted;
+        if(!playing || view.mode!=1) {
+            pool.stop(rayStream);
+            pool.stop(beatStream);
+            rayStream=beatStream=0;
+        }
         if(playing) pool.autoResume();
         else pool.autoPause();
-        int choice=view.mode==0 && !preview?menuTrack:selection;
-        float gain=view.mode==1?.69f:.46f;
-        if(choice==DESTIN) gain*=.87f;
-        if(choice==GRAVITY) gain*=.82f;
-        for(int i=0;i<tracks.length;i++) {
-            MediaPlayer player=tracks[i];
-            if(playing && i==choice) {
-                player.setVolume(gain,gain);
-                player.start();
-            } else if(i==activeTrack) player.pause();
+        int next=playing?choice():-1;
+        if(fadeTrack>=0 && fadeTrack!=next) tracks[fadeTrack].pause();
+        fadeTrack=-1;
+        if(activeTrack>=0 && activeTrack!=next) tracks[activeTrack].pause();
+        activeTrack=next;
+        if(next>=0) {
+            gain(next,1);
+            tracks[next].start();
         }
-        activeTrack=playing?choice:-1;
+    }
+
+    void mix(float dt) {
+        if(!foreground || muted || view.mode==2) return;
+        if(activeTrack!=choice()) volume();
+        duck=max(0,duck-dt);
+        closeDelay-=dt;
+        mixerTick-=dt;
+        if(mixerTick>0) return;
+        mixerTick=.055f;
+        Arena g=view.game;
+        if(view.mode==1) {
+            if(g.beamLength>0) {
+                if(rayStream==0) rayStream=pool.play(sounds[RAY],.46f*effectsLevel,.46f*effectsLevel,2,-1,1);
+                pool.setRate(rayStream,.8f+.92f*g.beamCharge);
+            } else if(rayStream!=0) {pool.stop(rayStream); rayStream=0;}
+            if(g.remaining<=10 && g.remaining>0 && !g.incoming) {
+                if(beatStream==0) beatStream=pool.play(sounds[URGENCY],.34f*musicLevel,.34f*musicLevel,2,-1,1);
+            } else if(beatStream!=0) {pool.stop(beatStream); beatStream=0;}
+            if(closeDelay<=0) for(Body rock:g.rocks) {
+                if(rock.kind<STAR && rock.r>65 && g.distance(rock,g.ship)<rock.r+85) {
+                    g.sound(PASS,rock.x,1);
+                    closeDelay=3;
+                    break;
+                }
+            }
+        }
+        int i=activeTrack;
+        if(i<0) return;
+        float fade=i==titles.length?0:max(0,1-(tracks[i].getDuration()-tracks[i].getCurrentPosition())/2200f);
+        if(fade>0 && fadeTrack<0) {
+            fadeTrack=(i+1)%titles.length;
+            gain(fadeTrack,0);
+            tracks[fadeTrack].seekTo(0);
+            tracks[fadeTrack].start();
+        }
+        if(fadeTrack>=0) gain(fadeTrack,(float)sqrt(fade));
+        gain(i,(float)sqrt(max(0,1-fade)));
     }
 
     public void onWindowFocusChanged(boolean focus) {
@@ -171,15 +234,25 @@ public class Main extends Activity {
         final float[] cx=new float[2], cy=new float[2], dx=new float[2], dy=new float[2];
         final int[] fingers={-1,-1};
         final Arena game = new Arena() {
+            void feedback(int duration) {
+                if(vibration==0 || !foreground) return;
+                android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
+                if(v==null || !v.hasVibrator()) return;
+                if(android.os.Build.VERSION.SDK_INT>=26)
+                    v.vibrate(android.os.VibrationEffect.createOneShot(duration,vibration==2?235:105));
+                else v.vibrate(duration);
+            }
             void sound(int id,float x,float pitch) {
                 if(muted) return;
-                if(id>=VOICE) {
+                if(id>=VOICE && id<STONE) {
+                    if(announcements.size()>2) announcements.removeFirst();
                     announcements.add(id);
                     return;
                 }
-                float gain = id==FIRE?.15f:id==ALARM?.74f:.96f;
-                float pan = x/width;
-                pool.play(sounds[id],gain*(1-.5f*pan),gain*(.5f+.5f*pan),id==ALARM?2:1,0,pitch);
+                if(id==COLLAPSE || (id>=STONE && id<COLLAPSE && pitch<.92)) duck=.67f;
+                float gain = effectsLevel*(id==FIRE?.15f:id==ALARM?.74f:id==JET?.24f:.96f);
+                float pan = max(0,min(1,x/width));
+                pool.play(sounds[id],gain*(1-.75f*pan),gain*(.25f+.75f*pan),id==ALARM?2:1,0,pitch);
             }
         };
 
@@ -274,7 +347,7 @@ public class Main extends Activity {
                 return true;
             }
             if(action==MotionEvent.ACTION_DOWN && mode==0 && abs(y-462)<27 && abs(x-w/2)<185) {
-                selection=(selection+(x<w/2?tracks.length-1:1))%tracks.length;
+                selection=(selection+(x<w/2?titles.length-1:1))%titles.length;
                 preview=true;
                 getPreferences(0).edit().putInt("track",selection).apply();
                 volume();
@@ -1009,6 +1082,7 @@ public class Main extends Activity {
             }
             if(mode==3) game.effects(dt);
             announce();
+            mix(dt);
             c.scale(scale,scale);
             rect.set(-10,-10,w+10,H+10);
             brush.setColor(white);

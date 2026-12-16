@@ -7,6 +7,8 @@ import static java.lang.Math.*;
 class Arena {
     static final float H = 600;
     static final int FIRE = 0, BREAK = 1, HIT = 2, ALARM = 3, VOICE = 4;
+    static final int TEN=13, CRITICAL=14, WARNING=15, CLEAR=16, MASSIVE=17, MAXIMUM=18;
+    static final int STONE=19, COLLAPSE=23, PASS=24, RAY=25, URGENCY=26, JET=27;
     static final String[] names = {"TRIDENT", "SURCHARGE", "BOUCLIER", "RÉPARATION", "MOTEUR", "PLASMA", "MISSILES", "LASER", "NOVA"};
     final Random random = new Random();
     final ArrayList<Body> rocks = new ArrayList<>(), shots = new ArrayList<>(),
@@ -89,6 +91,7 @@ class Arena {
         }
     }
 
+    void feedback(int duration) {}
     void sound(int id, float x, float pitch) {}
 
     static float delta(float d, float size) {
@@ -162,6 +165,8 @@ class Arena {
         sparks.clear();
         shake=0;
         sound(ALARM,width/2,1);
+        if(sector%5==0) sound(WARNING,width/2,1);
+        if(encounter==DIAMOND_FIELD) sound(MASSIVE,width/2,1);
     }
 
     void arriveHunter(int style) {
@@ -342,8 +347,9 @@ class Arena {
         comboTime = 2.4f;
         score += combo*round(b.r)*5;
         shake = max(shake,b.r*.085f);
-        if(rumbleDelay<=0) {
-            sound(BREAK,b.x,1.04f-b.r*.002f);
+        if(b.r>65) feedback(b==boss?145:58);
+        if(rumbleDelay<=0 || b.r>65) {
+            sound(b==boss?COLLAPSE:b.kind<STAR?STONE+b.kind:BREAK,b.x,1.04f-b.r*.002f);
             rumbleDelay=.28f;
         }
         burst(b,round(b.r),b.kind);
@@ -834,6 +840,8 @@ class Arena {
         ship.vy = b.vy*.6f+delta(ship.y-b.y,H)*4;
         if(hull==0) explode(ship,163);
         burst(ship,hull==0?160:70,0);
+        feedback(95);
+        if(hull==1) sound(CRITICAL,ship.x,1);
         sound(HIT,ship.x,.85f);
     }
 
@@ -867,6 +875,7 @@ class Arena {
         if(remaining>0) {
             float before=remaining;
             remaining=max(0,remaining-dt);
+            if(before>10 && remaining<=10) sound(TEN,width/2,1);
             if(before>1.5f && remaining<=1.5f) sound(ALARM,width/2,.84f);
             if(remaining==0) {
                 arrive(HUNTER);
@@ -891,6 +900,8 @@ class Arena {
             missile.angle=ship.angle;
             missile.life=2.6f;
             shots.add(missile);
+            sound(JET,ship.x,1);
+            feedback(9);
             missileDelay=rapidMissiles?.26f:.52f;
         }
         grace -= dt;
@@ -1031,6 +1042,7 @@ class Arena {
         }
         if(hull>0 && rocks.size()==(cargo==null?0:1)) {
             rocks.clear();
+            sound(CLEAR,width/2,1);
             wave();
         }
     }

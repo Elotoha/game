@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.elotoha.caldera" android:versionCode="12" android:versionName="2.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.elotoha.caldera" android:versionCode="13" android:versionName="2.2">
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
     <application android:label="Caldera" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false">
         <activity android:name=".Main" android:screenOrientation="sensorLandscape" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
