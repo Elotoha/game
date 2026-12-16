@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 2.2](../downloads/caldera-v2.2.apk)
+[Télécharger Caldera 2.3](../downloads/caldera-v2.3.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -64,3 +64,6 @@ Pour recalculer le diamant, lancer `python diamond.py` depuis ce dossier avec Pi
 
 ## 2.2 · Son
 Les morceaux s’enchaînent en fondu. Iron Crown accompagne les boss. Les dix dernières secondes ajoutent des percussions. Le mixage laisse la place aux annonces et aux grosses explosions. Les matériaux ont leurs propres sons. Les missiles, impacts et fractures importantes déclenchent des vibrations. Régénérer les sons et Iron Crown avec `python ambience.py`.
+
+## 2.3 · Systèmes
+Tous les cinq secteurs, le ciel change. Orée, Éclipse, Anneaux, Épaves, Horizon et Supernova reviennent après trente secteurs. Les étoiles suivent l’inertie en parallaxe. `python galaxy.py` régénère les nébuleuses et les astres avec Pillow et NumPy.

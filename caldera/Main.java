@@ -977,6 +977,7 @@ public class Main extends Activity {
             if(game.cargoDelay>0 && game.cargoDelay<=1.3f)
                 label(c,"TRANSPORT   /   BONUS",w/2,163,23,gold,true);
             if(game.banner>0) {
+                if(game.incoming && system>=0) label(c,regions[system],w/2,120,14,blue,false);
                 String title=game.sectorTitle();
                 label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+title:game.squad==STAR?"ALERTE   /   ÉTOILES":"ALERTE   /   TRAQUEUR",
                     w/2,163,28,game.incoming?white:colors[0],true);
@@ -1061,6 +1062,86 @@ public class Main extends Activity {
             }
         }
 
+        Bitmap gas,world;
+        int system=-1;
+        float orbitTime,parallaxX,parallaxY;
+        final String[] regions={"ORÉE","ÉCLIPSE","ANNEAUX","ÉPAVES","HORIZON","SUPERNOVA"};
+
+        void panorama(Canvas c,float dt) {
+            int region=mode==0?-1:((game.sector-1)/5)%6;
+            if(region>=0 && region!=system) {
+                try(java.io.InputStream a=getAssets().open("space"+region+".jpg");
+                    java.io.InputStream b=getAssets().open("world"+region+".webp")) {
+                    gas=BitmapFactory.decodeStream(a);
+                    world=BitmapFactory.decodeStream(b);
+                    system=region;
+                } catch(IOException ex) {region=-1;}
+            }
+            if(mode!=2) {
+                orbitTime+=dt;
+                if(mode==1) {
+                    parallaxX+=game.ship.vx*dt;
+                    parallaxY+=game.ship.vy*dt;
+                }
+            }
+            float t=orbitTime;
+            float drift=28*(float)sin(t*.073+parallaxX*.0006);
+            float lift=20*(float)cos(t*.061+parallaxY*.0007);
+            brush.setColor(white);
+            rect.set(drift-40,lift-35,w+drift+40,H+lift+35);
+            c.drawBitmap(region<0?sky:gas,null,rect,brush);
+            if(region>=0) {
+                float radius=region==4?215:region==1?160:region==3?223:315;
+                c.save();
+                c.translate(w*(region%2==0?.82f:.15f)-drift,(region%3==0?457:139)-lift);
+                c.rotate(7*(float)sin(t*.067)-12);
+                rect.set(-radius,-radius,radius,radius);
+                brush.setAlpha(region==5?114:191);
+                c.drawBitmap(world,null,rect,brush);
+                if(region==2) {
+                    brush.setStyle(Paint.Style.STROKE);
+                    for(int i=0;i<42;i++) {
+                        float a=radius*(1.02f+i*.014f);
+                        rect.set(-a,-a*.21f,a,a*.21f);
+                        brush.setColor(0x35d4c3fa);
+                        brush.setStrokeWidth(1+i%4);
+                        c.drawArc(rect,0,180,false,brush);
+                        c.drawArc(rect,215,110,false,brush);
+                    }
+                    brush.setStyle(Paint.Style.FILL);
+                }
+                if(region==1 || region==4 || region==5) {
+                    c.rotate(t*(region==4?24:5));
+                    for(int j=0;j<4;j++) {
+                        float x=radius*(region==4?.50f:.78f);
+                        for(int i=1;i<=16;i++) {
+                            brush.setColor(0x0bffbd74);
+                            c.drawCircle(x,0,i*1.7f,brush);
+                        }
+                        c.rotate(137);
+                    }
+                }
+                c.restore();
+                if(region==3) for(int i=1;i<=7;i++) {
+                    c.save();
+                    c.translate((w+(i*234.7f-t*6)%w)%w,(i*183)%600);
+                    c.rotate(i*131+t*(i%3-1));
+                    brush.setColor(0x42ffffff);
+                    rect.set(-47,-39,47,39);
+                    c.drawBitmap(fleet,hulls[i%4],rect,brush);
+                    c.restore();
+                }
+            }
+            for(int i=1;i<146;i++) {
+                float depth=.012f*(i%5+1);
+                float x=(w+(i*171.31f-(t*76+parallaxX)*depth)%w)%w;
+                float y=(H+(i*i*79.7f-parallaxY*depth)%H)%H;
+                brush.setColor(i%3==0?0xffaeeaff:white);
+                brush.setAlpha((int)(86+50*sin(t*(1+i%3)+i)));
+                c.drawCircle(x,y,.4f+depth*18,brush);
+            }
+        }
+
         protected void onDraw(Canvas c) {
             long now=System.nanoTime();
             float dt=min(.05f,(now-previous)*1e-9f);
@@ -1084,13 +1165,7 @@ public class Main extends Activity {
             announce();
             mix(dt);
             c.scale(scale,scale);
-            rect.set(-10,-10,w+10,H+10);
-            brush.setColor(white);
-            c.drawBitmap(sky,null,rect,brush);
-            for(int i=1;i<124;i++) {
-                brush.setColor(i%3==0?0x88aeeaff:0x60ffffff);
-                c.drawCircle((w+i*171.31f-time*(1+i%6)%w)%w,i*i*79.7f%H,i%4*.43f,brush);
-            }
+            panorama(c,dt);
             if(mode!=0) {
                 c.drawColor(0x3500091f);
                 c.save();
