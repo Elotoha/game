@@ -234,6 +234,11 @@ public class Main extends Activity {
         final float[] cx=new float[2], cy=new float[2], dx=new float[2], dy=new float[2];
         final int[] fingers={-1,-1};
         final Arena game = new Arena() {
+            void award(int level,int rating) {
+                String key="grade"+level;
+                if(rating>getPreferences(0).getInt(key,0))
+                    getPreferences(0).edit().putInt(key,rating).apply();
+            }
             void feedback(int duration) {
                 if(vibration==0 || !foreground) return;
                 android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
@@ -592,6 +597,10 @@ public class Main extends Activity {
                     modules(c,px,py,b.angle);
                 }
                 else if(b.kind==BOT) machine(c,b,px,py,5,22);
+                else if(b.kind==HUNTER && b.texture==7) {
+                    machine(c,b,px,py,b.variant==3?6:3,b.r);
+                    ring(c,px,py,36,b.variant==3?blue:gold,2);
+                }
                 else if(b.kind==HUNTER) hunter(c,b,px,py);
                 else if(b==game.boss) {
                     fortress(c,b,px,py);
@@ -1114,11 +1123,22 @@ public class Main extends Activity {
             c.drawRoundRect(37,24,37+32.4f*game.hull,38,5,5,brush);
             label(c,"COQUE  "+game.hull+"/5    M "+game.engine,118,62,13,white,false);
             label(c,themes[game.theme]+"  "+game.sector,118,84,14,gold,false);
+            if(game.recap>0) {
+                c.save();
+                c.translate(w/2,Math.max(0,game.recap-2.37f)*-280);
+                brush.setColor(0xe009152c);
+                c.drawRoundRect(-226,72,226,228,18,18,brush);
+                label(c,"SECTEUR "+game.completed+"   /   RANG "+ranks[game.grade],0,111,26,gold,true);
+                label(c,"DESTRUCTION   "+game.destroyedPoints+"     ×"+game.peak+" MAX",0,148,16,white,false);
+                label(c,"TEMPS  +"+game.timeBonus+"      COQUE  +"+game.cleanBonus,0,177,16,blue,false);
+                label(c,"SCORE   "+game.score,0,209,18,white,true);
+                c.restore();
+            } else {
             if(game.remaining==0)
                 label(c,"PROLONGATION",w/2,40,20,colors[0],true);
             else label(c,""+(int)ceil(game.remaining)+" s",w/2,43,33,game.remaining<=10?colors[0]:white,true);
             label(c,""+game.score+(game.comboTime>0?"   ×"+game.combo:""),w/2,68,16,gold,true);
-            if(game.remaining>0 && game.remaining<=1.5f)
+            if(game.encounter!=SURVIVE && game.remaining>0 && game.remaining<=1.5f)
                 label(c,"ALERTE   /   "+hunters[game.variant],w/2,163,26,colors[0],true);
             if(game.cargoDelay>0 && game.cargoDelay<=1.3f)
                 label(c,"TRANSPORT   /   BONUS",w/2,163,23,gold,true);
@@ -1135,6 +1155,7 @@ public class Main extends Activity {
                     label(c,"NOVA   +   MISSILES II",w/2,226,18,blue,false);
                 if(game.incoming && game.sector==8)
                     label(c,"+  FLAMMES CONTINUES",w/2,198,18,gold,false);
+            }
             }
             if(game.boss!=null) {
                 label(c,game.bossName()+(game.phase==3?"   /   CŒUR EXPOSÉ":"   /   "+game.phase),w/2,94,14,gold,false);
@@ -1183,7 +1204,7 @@ public class Main extends Activity {
             label(c,mode==3?"IMPACT":"C A L D E R A",w/2,232,min(78,w*.076f),white,true);
             String summary="SECTEUR   "+game.sector+"     /     SCORE   "+game.score;
             if(mode==0 && !suspended) {
-                label(c,"RECORD   "+record,w/2,277,16,blue,false);
+                label(c,"RECORD   "+record+"     /     RANG   "+ranks[getPreferences(0).getInt("grade"+chosen,0)],w/2,277,16,blue,false);
                 label(c,highest>1?"‹     SECTEUR   "+chosen+"     ›":"SECTEUR   1",w/2,336,19,white,true);
             } else {
                 if(mode!=3) label(c,"P A U S E",w/2,280,25,gold,true);

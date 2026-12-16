@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 2.6](../downloads/caldera-v2.6.apk)
+[Télécharger Caldera 2.7](../downloads/caldera-v2.7.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -77,3 +77,7 @@ NOVA récupère des capsules, passe au double canon puis se dédouble. Avec un p
 
 ## 2.6 · Boss
 À 70 % et 35 % de coque, un blindage saute, un drone est annoncé et le cycle d’attaque accélère. Vise le réacteur exposé à la dernière phase pour doubler les dégâts directs. La carcasse se désintègre en plusieurs explosions pendant un peu plus de deux secondes.
+
+## 2.7 · Défis et rangs
+Après les premiers boss viennent Tempête (11), Gravité (12), Convoi royal (13), Champ de mines (16), Marée sismique (21), Survie (22), Apocalypse (23, deux mini-boss) et David et Goliath (26). Le cycle se répète tous les trente secteurs. Survis 45 secondes au secteur 22. Dans le convoi, trois transports passent successivement.
+Chaque seconde restante vaut 100 points, une coque sans impact en rapporte 5 000. Le meilleur rang local de chaque secteur est visible au menu. Le rang S+ demande zéro impact, un combo d’au moins quatre et aucune prolongation.

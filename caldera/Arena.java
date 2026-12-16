@@ -59,6 +59,16 @@ class Arena {
 
     String sectorTitle() {
         if(sector%5==0) return bossName();
+        switch(encounter) {
+            case STORM:return "TEMPÊTE";
+            case GRAVITY_WELL:return "GRAVITÉ";
+            case CONVOY:return "CONVOI ROYAL";
+            case MINES:return "CHAMP DE MINES";
+            case TIDE:return "MARÉE SISMIQUE";
+            case SURVIVE:return "SURVIE   /   45 s";
+            case TWINS:return "APOCALYPSE";
+            case GOLIATH:return "DAVID ET GOLIATH";
+        }
         if(encounter==GREY_FIELD) return "AVALANCHE";
         if(encounter==SWARM) return "ESSAIM";
         if(encounter==GOLD_FIELD) return "RUÉE VERS L’OR";
@@ -130,6 +140,7 @@ class Arena {
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
         engine=min(3,(level-1)/2);
+        recap=0;
         wreck=null;
         collapse=detached=0;
         drops=0;
@@ -150,6 +161,108 @@ class Arena {
         arcs.clear();
         items.clear();
         wave();
+    }
+
+    static final int STORM=11, GRAVITY_WELL=12, CONVOY=13, MINES=16, TIDE=21, SURVIVE=22, TWINS=23, GOLIATH=26;
+    static final String[] ranks={"–","C","B","A","S","S+"};
+    int sectorScore, peak, hits, completed, grade, timeBonus, cleanBonus, destroyedPoints;
+    float recap, interval;
+    int convoys;
+    void award(int level,int rating) {}
+
+    void finishSector() {
+        completed=sector;
+        destroyedPoints=score-sectorScore;
+        timeBonus=round(remaining*100);
+        cleanBonus=hits==0?5000:0;
+        grade=remaining<=0 && encounter!=SURVIVE?1:hits>1?2:hits==1?3:peak>=4?5:4;
+        score+=timeBonus+cleanBonus;
+        award(completed,grade);
+        recap=2.65f;
+        sound(CLEAR,width/2,1);
+        wave();
+    }
+
+    void signal() {
+        sound(ALARM,width/2,1);
+        if(sector%5==0) sound(WARNING,width/2,1);
+        if(encounter==DIAMOND_FIELD || encounter==GOLIATH) sound(MASSIVE,width/2,1);
+    }
+
+    void swarm(int n) {
+        for(int i=0;i<n;i++) {
+            Body b=new Body();
+            boolean top=i%2==0;
+            b.x=width*(.12f+.76f*(i+.5f)/n);
+            b.y=top?-26:H+26;
+            b.entering=true;
+            b.vy=(top?1:-1)*(150+random.nextFloat()*90);
+            b.vx=random.nextFloat()*64-32;
+            rock(b,24);
+        }
+    }
+
+    void special() {
+        switch(encounter) {
+            case STORM: swarm(22); break;
+            case GOLIATH:
+                arrive(0);
+                swarm(8);
+                power[NOVA]=20;
+                power[MISSILE]=9;
+                break;
+            case GRAVITY_WELL:
+                arriveHunter(2);
+                arriveHunter(2);
+                for(int j=0;j<2;j++) {
+                    Body vortex=rocks.get(j);
+                    vortex.x=j==0?-55:width+55;
+                    vortex.y=H/2;
+                    vortex.vx=j==0?153:-153;
+                    vortex.vy=0;
+                }
+                swarm(6);
+                break;
+            case CONVOY:
+                transport();
+                convoys=2;
+                arriveHunter(1);
+                arriveHunter(INTERCEPTOR);
+                break;
+            case MINES:
+                for(int j=0;j<3;j++) {
+                    int start=rocks.size();
+                    arrive(STAR);
+                    for(int i=start;i<rocks.size();i++) {
+                        Body mine=rocks.get(i);
+                        mine.x=width*(.125f+.25f*(i-start));
+                        mine.y=j==2?H+45:-45-j*215;
+                        mine.vx=0;
+                        mine.vy=j==2?-138:138;
+                        mine.timer=1;
+                        mine.chargeAngle=110+j*190;
+                    }
+                }
+                break;
+            case TIDE:
+                arriveHunter(3); arriveHunter(3);
+                arrive(0);
+                break;
+            case SURVIVE:
+                interval=5;
+                arrive(STAR);
+                break;
+            case TWINS:
+                arriveHunter(0);
+                arriveHunter(3);
+                for(Body twin:rocks) {
+                    twin.r=104;
+                    twin.hp=twin.maxHp=245;
+                    twin.texture=7;
+                }
+                power[MISSILE]=9;
+                break;
+        }
     }
 
     void wave() {
@@ -174,7 +287,13 @@ class Arena {
         continuousFlame=sector>=8;
         encounter=sector%10;
         if(encounter!=GREY_FIELD && encounter!=SWARM && encounter!=DIAMOND_FIELD && encounter!=GOLD_FIELD) encounter=NORMAL;
-        if(encounter==DIAMOND_FIELD) theme=DIAMOND;
+        switch(sector%30) {
+            case STORM: case GRAVITY_WELL: case CONVOY: case MINES:
+            case TIDE: case SURVIVE: case TWINS: case GOLIATH: encounter=sector%30;
+        }
+        if(encounter==DIAMOND_FIELD || encounter==GOLIATH) theme=DIAMOND;
+        sectorScore=score;
+        peak=hits=convoys=0;
         variant=random.nextInt(hunters.length);
         squad=sector%2==0 && sector%5!=0?STAR:HUNTER;
         remaining = max(30,44-sector*2);
@@ -189,9 +308,9 @@ class Arena {
         shots.clear();
         sparks.clear();
         shake=0;
-        sound(ALARM,width/2,1);
-        if(sector%5==0) sound(WARNING,width/2,1);
-        if(encounter==DIAMOND_FIELD) sound(MASSIVE,width/2,1);
+        if(encounter==SURVIVE || encounter==CONVOY) remaining=45;
+        if(encounter==GOLIATH || encounter==TWINS || encounter==TIDE) remaining=59;
+        if(recap<=0) signal();
     }
 
     void arriveHunter(int style) {
@@ -206,7 +325,7 @@ class Arena {
         int count=enemy || sector%5==0?1:sector<4?2:3;
         if(type==STAR && sector>=4) count=sector>=8?4:3;
         if(!enemy && encounter==GREY_FIELD) count=5;
-        if(!enemy && encounter==DIAMOND_FIELD) count=1;
+        if(!enemy && (encounter==DIAMOND_FIELD || encounter==GOLIATH)) count=1;
         int edge = random.nextInt(4);
         for(int i=0;i<count;i++) {
             Body b = new Body();
@@ -230,7 +349,8 @@ class Arena {
             if(!enemy && sector==3 && i==1) b.kind=2;
             if(!enemy && encounter==GREY_FIELD) b.kind=0;
             if(!enemy && encounter==GOLD_FIELD) b.kind=2;
-            if(!enemy && encounter==DIAMOND_FIELD) b.kind=DIAMOND;
+            if(!enemy && (encounter==DIAMOND_FIELD || encounter==GOLIATH)) b.kind=DIAMOND;
+            if(!enemy && encounter==TIDE) b.kind=2;
             float speed = enemy?163:(32+min(40,sector*4))*(b.kind==1?1.55f:1);
             double direction = atan2(H/2-b.y,width/2-b.x);
             b.vx = speed*(float)cos(direction);
@@ -396,6 +516,7 @@ class Arena {
             }
         }
         combo = comboTime>0 ? min(8,combo+1):1;
+        peak=max(peak,combo);
         comboTime = 2.4f;
         score += combo*round(b.r)*5;
         shake = max(shake,b.r*.085f);
@@ -985,6 +1106,7 @@ class Arena {
             sound(BREAK,nova.x,1.12f);
             return;
         }
+        hits++;
         hull=max(0,hull-(b==boss || b.kind==1?2:1));
         shake = 13;
         grace = 2.7f;
@@ -1005,6 +1127,11 @@ class Arena {
         if(power[NOVA]>0) escort(dt);
         rumbleDelay-=dt;
         missileDelay-=dt;
+        if(recap>0) {
+            recap-=dt;
+            if(recap<=0) signal();
+            return;
+        }
         if(incoming) {
             if(banner>dt) {
                 banner-=dt;
@@ -1017,7 +1144,8 @@ class Arena {
                 power[NOVA]=20;
                 escort(0);
             }
-            if(encounter==SWARM) {
+            if(encounter>=STORM) special();
+            else if(encounter==SWARM) {
                 arrive(STAR);
                 arriveHunter(INTERCEPTOR);
                 arriveHunter(SCARAB);
@@ -1026,11 +1154,30 @@ class Arena {
             if(sector%5==0) arrive(BOSS);
             grace=2;
         }
+        if(encounter==CONVOY && cargo==null && cargoDelay<=0 && convoys>0) {
+            cargoDelay=2;
+            convoys--;
+        }
+        if(encounter==SURVIVE) {
+            if(remaining<=dt) {
+                remaining=0;
+                rocks.clear();
+                finishSector();
+                return;
+            }
+            interval-=dt;
+            if(interval<=1.5f && interval+dt>1.5f) sound(ALARM,width/2,1);
+            if(interval<=0) {
+                interval=5;
+                if(rocks.size()<12) arriveHunter(random.nextInt(hunters.length));
+                if(rocks.size()<6) arrive(STAR);
+            }
+        }
         if(remaining>0) {
             float before=remaining;
             remaining=max(0,remaining-dt);
             if(before>10 && remaining<=10) sound(TEN,width/2,1);
-            if(before>1.5f && remaining<=1.5f) sound(ALARM,width/2,.84f);
+            if(encounter!=SURVIVE && before>1.5f && remaining<=1.5f) sound(ALARM,width/2,.84f);
             if(remaining==0) {
                 arrive(HUNTER);
                 if(sector>=8) arriveHunter((variant+1)%hunters.length);
@@ -1149,6 +1296,12 @@ class Arena {
             }
             if(b==boss) ram(dt);
             if(b.kind==STAR) {
+                if(encounter==MINES && b.timer>0 && distance(b,ship)>192) {
+                    b.vx=0;
+                    b.vy=max(-138,min(138,(b.chargeAngle-b.y)*3));
+                    continue;
+                }
+                b.timer=0;
                 double course=atan2(delta(ship.y-b.y,H),delta(ship.x-b.x,width))+.94*sin(b.life*3);
                 b.vx+=(185*cos(course)-b.vx)*dt*3;
                 b.vy+=(185*sin(course)-b.vy)*dt*3;
@@ -1233,10 +1386,10 @@ class Arena {
             impact(b);
             break;
         }
-        if(hull>0 && rocks.size()==(cargo==null?0:1)) {
+        boolean waiting=encounter==SURVIVE || encounter==CONVOY && (convoys>0 || cargoDelay>0 || cargo!=null);
+        if(hull>0 && !waiting && rocks.size()==(cargo==null?0:1)) {
             rocks.clear();
-            sound(CLEAR,width/2,1);
-            wave();
+            finishSector();
         }
     }
 }
