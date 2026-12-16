@@ -12,8 +12,9 @@ import static fr.elotoha.caldera.Arena.*;
 
 public class Main extends Activity {
     Flight view;
-    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC"};
+    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN"};
     final MediaPlayer[] tracks=new MediaPlayer[titles.length];
+    static final int DESTIN=4;
     int selection, activeTrack=-1;
     boolean foreground, preview;
     int voiceStream;
@@ -35,11 +36,12 @@ public class Main extends Activity {
             for(int i=0;i<clips.length;i++) try(AssetFileDescriptor fd=getAssets().openFd(clips[i]+".ogg")) {
                 sounds[i] = pool.load(fd,1);
             }
-            tracks[0]=track(attrs,"eclipse");
-            tracks[1]=track(attrs,"orbit");
-            tracks[2]=track(attrs,"redline");
-            tracks[3]=track(attrs,"seismic");
-            selection=getPreferences(0).getInt("track",0);
+            tracks[0]=track(attrs,"eclipse.ogg");
+            tracks[1]=track(attrs,"orbit.ogg");
+            tracks[2]=track(attrs,"redline.ogg");
+            tracks[3]=track(attrs,"seismic.ogg");
+            tracks[DESTIN]=track(attrs,"course_contre_le_destin.mp3");
+            selection=getPreferences(0).getInt("track",DESTIN);
             view = new Flight();
             setContentView(view);
         } catch(IOException e) {
@@ -48,7 +50,7 @@ public class Main extends Activity {
     }
 
     MediaPlayer track(AudioAttributes attrs,String name) throws IOException {
-        try(AssetFileDescriptor fd=getAssets().openFd(name+".ogg")) {
+        try(AssetFileDescriptor fd=getAssets().openFd(name)) {
             MediaPlayer player=new MediaPlayer();
             player.setAudioAttributes(attrs);
             player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
@@ -72,6 +74,7 @@ public class Main extends Activity {
         else pool.autoPause();
         int choice=view.mode==0 && !preview?1:selection;
         float gain=view.mode==1?.69f:.46f;
+        if(choice==DESTIN) gain*=.87f;
         for(int i=0;i<tracks.length;i++) {
             MediaPlayer player=tracks[i];
             if(playing && i==choice) {
@@ -898,7 +901,8 @@ public class Main extends Activity {
                 brush.setColor(0xb8071b34);
                 c.drawRoundRect(w/2-181,437,w/2+181,487,12,12,brush);
                 label(c,"‹",w/2-153,471,30,gold,true);
-                label(c,"MUSIQUE   /   "+titles[selection],w/2,468,16,blue,false);
+                label(c,"MUSIQUE",w/2,453,11,white,false);
+                label(c,titles[selection],w/2,478,16,blue,false);
                 label(c,"›",w/2+153,471,30,gold,true);
                 label(c,"Glisse à gauche pour accélérer",w/2,525,17,white,false);
                 label(c,"Maintiens et glisse à droite pour viser et tirer",w/2,557,17,white,false);
