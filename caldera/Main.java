@@ -559,7 +559,12 @@ public class Main extends Activity {
                 else if(b==game.boss) fortress(c,b,px,py);
                 else if(b.kind==STAR) machine(c,b,px,py,0,40);
                 else {
+                    if(b.hp*6<b.maxHp) {
+                        px+=1.35f*(float)sin(time*127);
+                        py+=1.35f*(float)cos(time*103);
+                    }
                     asteroid(c,game.theme,b.kind,px,py,r,b.angle,b.flash>0);
+                    fracture(c,b,px,py,r);
                 }
             }
             if(!ship && b.protection>0) {
@@ -707,8 +712,73 @@ public class Main extends Activity {
             c.restore();
         }
 
+        final Path faults=new Path();
+        final Shader shine=new RadialGradient(0,0,1,new int[]{0xffffefcf,0xaaff7829,0x00ff4916},
+            new float[]{0,.26f,1},Shader.TileMode.CLAMP);
+        final Shader frostLight=new RadialGradient(0,0,1,0xffdcffff,0x006890ff,Shader.TileMode.CLAMP);
+
+        void fracture(Canvas c,Body rock,float x,float y,float r) {
+            float damage=1-rock.hp/(float)rock.maxHp;
+            if(damage<.12f) return;
+            boolean ice=rock.kind==DIAMOND;
+            c.save();
+            c.translate(x,y);
+            c.rotate(ice?-30:25);
+            faults.rewind();
+            // Trace broken meridians over the visible hemisphere.
+            for(int branch=0;branch<3+(int)(damage*11);branch++) {
+                double a=rock.angle+branch*2.399;
+                boolean joined=false;
+                for(int j=0;j<=9;j++) {
+                    double lat=(j/9.-.5)*2.1*(.35+damage*.62)+.48*sin(branch*7);
+                    double lon=a+.14*sin(j*91+branch*37)+.33*lat*sin(branch);
+                    if(cos(lon)<0) {joined=false;continue;}
+                    float u=(float)(sin(lon)*cos(lat))*r*(ice?.68f:.50f);
+                    float v=(float)sin(lat)*r*(ice?.70f:.54f);
+                    if(joined) faults.lineTo(u,v);
+                    else faults.moveTo(u,v);
+                    joined=true;
+                }
+            }
+            if(ice) {
+                brush.setColor(Color.argb((int)(damage*114),222,247,255));
+                c.drawCircle(0,0,r*.59f,brush);
+            }
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setColor(ice?0x854ac8ff:0x9a160c18);
+            brush.setStrokeWidth(r*.046f);
+            c.drawPath(faults,brush);
+            brush.setStrokeWidth(max(.7f,r*.018f));
+            brush.setColor(ice?white:rock.kind==1?0xff73eaff:0xffff9a43);
+            brush.setAlpha((int)(90+damage*(137+28*sin(time*23))));
+            c.drawPath(faults,brush);
+            brush.setStyle(Paint.Style.FILL);
+            c.restore();
+        }
+
+        void radiance(Canvas c,Body b,float radius,float opacity) {
+            c.save();
+            c.translate(b.x,b.y);
+            c.scale(radius,radius);
+            brush.setColor(white);
+            brush.setAlpha((int)(255*opacity));
+            brush.setShader(b.kind==DIAMOND?frostLight:shine);
+            c.drawCircle(0,0,1,brush);
+            brush.setShader(null);
+            c.restore();
+        }
+
         void explosion(Canvas c,Body b) {
             float t=1-b.life;
+            if(b.r>105) {
+                radiance(c,b,2.7f*b.r,max(0,1-4*t)*.81f);
+                for(int j=0;j<12;j++) {
+                    float d=b.r*(.28f+t)*(1+j%4*.11f);
+                    brush.setColor(b.kind==DIAMOND?0xff87caff:0xff9f807a);
+                    brush.setAlpha((int)(42*sin(PI*t)));
+                    c.drawCircle(b.x+d*(float)cos(j*32),b.y+d*(float)sin(j*32),d*.39f,brush);
+                }
+            }
             int k=min(35,(int)(t*36));
             int left=k%6*192, top=k/6*192;
             frame.set(left,top,left+192,top+192);
@@ -723,7 +793,9 @@ public class Main extends Activity {
             c.rotate((float)toDegrees(b.angle)+t*18);
             rect.set(-b.r,-b.r,b.r,b.r);
             brush.setColor(white);
+            if(b.kind==DIAMOND) brush.setColorFilter(tint[1]);
             c.drawBitmap(fire,frame,rect,brush);
+            brush.setColorFilter(null);
             c.restore();
         }
 
@@ -902,6 +974,14 @@ public class Main extends Activity {
                 c.drawLine(p.x,p.y,p.x-p.vx*.028f,p.y-p.vy*.028f,brush);
             }
             for(Body b:game.shots) {
+                if(b.kind==PRISM) {
+                    for(int i=-1;i<=1;i++) {
+                        brush.setColor(i==0?white:i<0?0xff77eaff:0xffff83e2);
+                        brush.setStrokeWidth(2);
+                        c.drawLine(b.x,b.y,b.x-b.vx*.085f+i*b.vy*.01f,b.y-b.vy*.085f-i*b.vx*.01f,brush);
+                    }
+                    continue;
+                }
                 if(b.kind==FLAME) {
                     float age=1-b.life/.34f;
                     c.save();
@@ -1149,6 +1229,10 @@ public class Main extends Activity {
             time+=dt;
             since+=dt;
             if(mode==1) {
+                if(game.slow>0) {
+                    game.slow-=dt;
+                    dt*=.42f;
+                }
                 int steps=max(1,(int)ceil(dt*120));
                 for(int i=0;i<steps && game.hull>0;i++) game.update(dt/steps);
                 if(game.sector>highest) {

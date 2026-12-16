@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 2.3](../downloads/caldera-v2.3.apk)
+[Télécharger Caldera 2.4](../downloads/caldera-v2.4.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -67,3 +67,6 @@ Les morceaux s’enchaînent en fondu. Iron Crown accompagne les boss. Les dix d
 
 ## 2.3 · Systèmes
 Tous les cinq secteurs, le ciel change. Orée, Éclipse, Anneaux, Épaves, Horizon et Supernova reviennent après trente secteurs. Les étoiles suivent l’inertie en parallaxe. `python galaxy.py` régénère les nébuleuses et les astres avec Pillow et NumPy.
+
+## 2.4 · Fractures
+Les gris se divisent de façon irrégulière. Les bleus gagnent de la vitesse sous les impacts. L’or est plus lourd et le diamant dévie une partie du laser en deux rayons alliés. Les fissures, l’opacification du diamant et les vibrations indiquent la rupture. Les grosses explosions éclairent le champ de bataille. Le diamant principal et les boss déclenchent un court ralenti.
