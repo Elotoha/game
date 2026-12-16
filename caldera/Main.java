@@ -603,30 +603,31 @@ public class Main extends Activity {
         }
 
         void modules(Canvas c,float x,float y,float angle) {
-            if(game.weapons==0) return;
+            if(game.weapons<2) return;
             c.save();
             c.translate(x,y);
-            c.rotate((float)toDegrees(angle)+90);
-            for(int side=-1;side<=1;side+=2) {
+            if(game.burstLeft>0) {
                 c.save();
-                c.scale(side,1);
-                if(game.weapons>=2) {
-                    c.save();
-                    c.rotate(39);
-                    brush.setColor(0xff8e4521);
-                    c.drawRoundRect(-5,-33,5,-12,3,3,brush);
-                    brush.setColor(gold);
-                    c.drawRect(-4,-34,4,-28,brush);
-                    c.restore();
-                }
-                if(game.weapons>=3) {
-                    brush.setColor(0xff182336);
-                    c.drawCircle(27,16,8,brush);
-                    ring(c,27,16,7,0xffac9dff,2);
-                    brush.setColor(white);
-                    c.drawCircle(27,16,2+3*(1-game.pulseDelay/4.2f),brush);
-                }
+                c.rotate((float)toDegrees(game.flameAngle));
+                float slide=min(1,game.burstLeft*13);
+                brush.setColor(0xff152438);
+                c.drawRoundRect(2,-5,9+16*slide,5,3,3,brush);
+                brush.setColor(0xffa4bdd2);
+                c.drawRoundRect(4,-3,8+14*slide,3,2,2,brush);
+                brush.setColor(gold);
+                c.drawRect(5+16*slide,-4,9+16*slide,4,brush);
                 c.restore();
+            }
+            if(game.weapons>=3) {
+                c.rotate((float)toDegrees(angle)+90);
+                for(int side=-1;side<=1;side+=2) {
+                    float px=side*26;
+                    brush.setColor(0xff182336);
+                    c.drawCircle(px,16,6,brush);
+                    ring(c,px,16,5,0xffac9dff,1.5f);
+                    brush.setColor(white);
+                    c.drawCircle(px,16,1+2*(1-game.pulseDelay/4.2f),brush);
+                }
             }
             c.restore();
         }
@@ -687,7 +688,7 @@ public class Main extends Activity {
             float length=game.beamLength-29;
             float power=game.beamCharge;
             float core=(1.1f+6*power)*(.97f+.06f*(float)sin(time*80));
-            if(game.beamTarget==null) {
+            if(game.beamTarget==null || game.missTime>0) {
                 c.scale(length,1);
                 brush.setShader(fadeBeam);
                 for(int i=4;i>0;i--) {
@@ -839,6 +840,17 @@ public class Main extends Activity {
                 c.drawRect(w/2-115,100,w/2+115,108,brush);
                 brush.setColor(colors[0]);
                 c.drawRect(w/2-115,100,w/2-115+230f*game.boss.hp/game.bossHealth,108,brush);
+            }
+            if(game.beamTarget!=null && game.missTime>0) {
+                Body target=game.beamTarget;
+                float radius=target.r*.85f+9;
+                ring(c,target.x,target.y,radius,0x88ffb35a,1);
+                brush.setColor(gold);
+                brush.setStyle(Paint.Style.STROKE);
+                brush.setStrokeWidth(3);
+                c.drawArc(target.x-radius,target.y-radius,target.x+radius,target.y+radius,
+                    -90,360-180*game.missTime,false,brush);
+                brush.setStyle(Paint.Style.FILL);
             }
             if(game.power[LASER]>0 && game.beamLocked)
                 label(c,"RELÂCHE LE TIR",w/2,H-42,16,white,true);

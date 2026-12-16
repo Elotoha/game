@@ -27,12 +27,12 @@ class Arena {
     boolean frost;
     static final String[] bosses={"COLOSSE","GLACIER"};
     static final int CARGO=5, BOSS=6, FLAME=7;
-    static final String[] modules={"","CANONS LATÉRAUX","FLAMMES","ONDE DE CHOC"};
+    static final String[] modules={"","CANONS LATÉRAUX","TOURELLE THERMIQUE","ONDE DE CHOC"};
     final ArrayList<Body> debris=new ArrayList<>();
     final Body pulse=new Body();
     Body boss;
     int weapons, bossHealth, waveId;
-    float jetCycle, ramTime, ramAngle, flameDelay, pulseDelay;
+    float flameAngle, burstLeft, ramTime, ramAngle, flameDelay, pulseDelay;
     static final String[] hunters={"TRAQUEUR","VIPÈRE","VORTEX","SISMIQUE","RUCHE"};
     int variant;
     float cargoDelay;
@@ -107,7 +107,7 @@ class Arena {
         sector++;
         weapons=min(3,sector-1);
         boss=null;
-        ramTime=flameDelay=pulse.r=0;
+        ramTime=flameDelay=burstLeft=pulse.r=0;
         pulseDelay=3.5f;
         theme = (sector-1)%3;
         banner = 1.65f;
@@ -472,16 +472,15 @@ class Arena {
                 closest=b;
             }
         }
-        if(beamTarget!=null && closest!=beamTarget) {
-            stopBeam(true);
-            return;
-        }
         beamLength=length;
-        if(closest==null) {
+        if(closest==null || (beamTarget!=null && closest!=beamTarget)) {
+            // Reserve the accumulated charge for the original target only.
             missTime+=dt;
-            if(missTime>=.99999f) stopBeam(true);
+            float deadline=beamTarget==null?1:2;
+            if(missTime>=deadline-.00001f) stopBeam(true);
             return;
         }
+        missTime=0;
         beamTarget=closest;
         beamCharge=min(1,beamCharge+dt/1.65f);
         beamDamage+=dt*(2+89*beamCharge*beamCharge);
@@ -584,23 +583,50 @@ class Arena {
         }
     }
 
-    void automaticWeapons(float dt) {
-        jetCycle=(jetCycle+dt)%2.6f;
+    void flameTurret(float dt) {
         flameDelay-=dt;
-        if(weapons>=2 && flameDelay<=0 && jetCycle<.32f) {
-            flameDelay=.077f;
-            for(int side=-1;side<=1;side+=2) {
-                Body fire=new Body();
-                fire.kind=FLAME;
-                fire.angle=ship.angle+side*.68f;
-                fire.x=ship.x+29*(float)cos(fire.angle);
-                fire.y=ship.y+29*(float)sin(fire.angle);
-                fire.vx=ship.vx+340*(float)cos(fire.angle);
-                fire.vy=ship.vy+340*(float)sin(fire.angle);
-                fire.life=.34f;
-                shots.add(fire);
+        burstLeft=max(0,burstLeft-dt);
+        if(flameDelay>0) return;
+
+        Body target=null;
+        float nearest=135;
+        for(Body b:rocks) {
+            if(b.protection>0) continue;
+            float gap=distance(ship,b)-b.r*.75f;
+            if(gap<nearest) {
+                nearest=gap;
+                target=b;
             }
         }
+        if(target==null) {
+            if(burstLeft>0) flameDelay=1.7f;
+            burstLeft=0;
+            return;
+        }
+
+        float dx=target.x-ship.x, dy=target.y-ship.y;
+        if(!target.entering) {
+            dx=delta(dx,width);
+            dy=delta(dy,H);
+        }
+        float travel=max(0,nearest-24)/340;
+        flameAngle=(float)atan2(dy+(target.vy-ship.vy)*travel,dx+(target.vx-ship.vx)*travel);
+        if(burstLeft==0) burstLeft=.34f;
+        flameDelay=burstLeft>.08f?.075f:1.7f;
+        Body fire=new Body();
+        fire.kind=FLAME;
+        fire.angle=flameAngle;
+        float ux=(float)cos(flameAngle), uy=(float)sin(flameAngle);
+        fire.x=ship.x+24*ux;
+        fire.y=ship.y+24*uy;
+        fire.vx=ship.vx+340*ux;
+        fire.vy=ship.vy+340*uy;
+        fire.life=.34f;
+        shots.add(fire);
+    }
+
+    void automaticWeapons(float dt) {
+        if(weapons>=2) flameTurret(dt);
         if(weapons<3) return;
         pulseDelay-=dt;
         if(pulseDelay<=0) {
@@ -755,7 +781,23 @@ class Arena {
                 b.vx+=(185*cos(course)-b.vx)*dt*3;
                 b.vy+=(185*sin(course)-b.vy)*dt*3;
             }
-            for(int j=0; j<i; j++) if(!rocks.get(j).entering && b!=boss && rocks.get(j)!=boss) collide(b,rocks.get(j));
+            for(int j=0;j<i;j++) {
+                Body other=rocks.get(j);
+                if(other.entering || b==boss || other==boss) continue;
+                if((b.kind==BOT && other.kind<STAR) || (other.kind==BOT && b.kind<STAR)) continue;
+                collide(b,other);
+            }
+        }
+        // Resolve after movement so either insertion order gives the same impact.
+        for(int i=rocks.size()-1;i>=0;i--) {
+            Body bot=rocks.get(i);
+            if(bot.kind!=BOT) continue;
+            for(Body rock:rocks) {
+                if(rock.kind<STAR && distance(bot,rock)<=rock.r*.75f+bot.r*.8f) {
+                    destroy(bot);
+                    break;
+                }
+            }
         }
         quakes(dt);
         if(hull<=0) return;
