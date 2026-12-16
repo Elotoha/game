@@ -69,7 +69,10 @@ class Arena {
     static final String[] modules={"","CANONS LATÉRAUX","TOURELLE THERMIQUE","ONDE DE CHOC"};
     final ArrayList<Body> debris=new ArrayList<>();
     final Body pulse=new Body();
-    Body boss;
+    Body boss, wreck;
+    int phase;
+    float collapse, detached;
+    final Body panel=new Body();
     int weapons, bossHealth, waveId;
     float flameAngle, burstLeft, ramTime, ramAngle, flameDelay, pulseDelay;
     static final String[] hunters={"TRAQUEUR","VIPÈRE","VORTEX","SISMIQUE","RUCHE","FAUCON","SCARABÉE"};
@@ -127,6 +130,8 @@ class Arena {
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
         engine=min(3,(level-1)/2);
+        wreck=null;
+        collapse=detached=0;
         drops=0;
         java.util.Arrays.fill(upgrades,0);
         portal=orbit=novaDelay=0;
@@ -151,6 +156,7 @@ class Arena {
         sector++;
         weapons=min(3,sector-1);
         boss=null;
+        phase=1;
         ramTime=flameDelay=burstLeft=pulse.r=0;
         echo=0;
         pulseDelay=3.5f;
@@ -308,6 +314,29 @@ class Arena {
 
     void effects(float dt) {
         portal-=dt;
+        if(detached>0) {
+            detached-=dt;
+            panel.move(dt,width);
+        }
+        if(wreck!=null) {
+            int before=(int)(collapse*6);
+            collapse=max(0,collapse-dt);
+            wreck.angle+=dt*1.7f;
+            if(collapse==0) {
+                explode(wreck,245);
+                burst(wreck,116,2);
+                shake=14;
+                feedback(130);
+                sound(COLLAPSE,wreck.x,.83f);
+                wreck=null;
+            } else if((int)(collapse*6)!=before) {
+                Body spark=new Body();
+                spark.x=wreck.x+89*(float)sin(before*51);
+                spark.y=wreck.y+89*(float)cos(before*51);
+                explode(spark,56+before%3*15);
+                burst(spark,22,0);
+            }
+        }
         for(int i=arcs.size()-1;i>=0;i--) if((arcs.get(i).life-=dt)<=0) arcs.remove(i);
         for(int i=debris.size()-1;i>=0;i--) {
             Body chip=debris.get(i);
@@ -399,6 +428,8 @@ class Arena {
             items.add(item);
         }
         if(b==boss) {
+            wreck=b;
+            collapse=2.15f;
             boss=null;
             score+=5000;
             hull=min(5,hull+1);
@@ -680,7 +711,9 @@ class Arena {
         beamDamage+=dt*(2+89*beamCharge*beamCharge);
         if(beamDamage>=1) {
             if(tier(LASER)==3 && closest.timer<=0 && closest.kind<STAR) {arc(closest,3,2);closest.timer=.16f;}
-            closest.hp-=(int)beamDamage;
+            boolean core=closest==boss && phase==3 &&
+                abs((closest.x-ship.x)*dy-(closest.y-ship.y)*dx)<36;
+            closest.hp-=(int)beamDamage*(core?2:1);
             beamDamage-=(int)beamDamage;
             closest.flash=.048f;
             if(closest.hp<=0) destroy(closest);
@@ -783,8 +816,8 @@ class Arena {
     void titanAttack(float dt) {
         float dx=delta(ship.x-boss.x,width), dy=delta(ship.y-boss.y,H);
         float d=max(1,(float)hypot(dx,dy));
-        boss.vx=54*dx/d;
-        boss.vy=54*dy/d;
+        boss.vx=(50+phase*6)*dx/d;
+        boss.vy=(50+phase*6)*dy/d;
         if(platesLost<salvage.length && boss.hp<=bossHealth*(.85f-platesLost*.2f)) {
             Body item=new Body();
             item.kind=salvage[platesLost++];
@@ -808,6 +841,33 @@ class Arena {
     }
 
     void ram(float dt) {
+        int stage=boss.hp<=bossHealth*.35f?3:boss.hp<=bossHealth*.70f?2:1;
+        if(stage>phase) {
+            phase=stage;
+            detached=1.1f;
+            panel.x=boss.x;
+            panel.y=boss.y;
+            panel.vx=phase==2?220:-220;
+            panel.vy=-97;
+            panel.spin=4;
+            panel.r=54;
+            explode(boss,84);
+            burst(boss,48,2);
+            sound(ALARM,boss.x,1.2f);
+            boss.timer=.92f;
+        }
+        if(phase>=2 && boss.timer>0 && (boss.timer-=dt)<=0) {
+            Body drone=new Body();
+            drone.kind=BOT;
+            drone.hp=6;
+            drone.r=19;
+            drone.x=boss.x;
+            drone.y=boss.y;
+            drone.protection=.24f;
+            rocks.add(drone);
+            burst(drone,12,1);
+        }
+        dt*=1+.13f*(phase-1);
         if(titan) {
             titanAttack(dt);
             return;
@@ -1141,6 +1201,10 @@ class Arena {
                 }
                 if(s.kind==FLAME && sector>=13 && b.burn<=0) b.burn=1.35f;
                 int damage=s.kind==MISSILE?5:s.kind==PLASMA?4:s.kind==PRISM?6:s.kind==NOVA?2:1;
+                if(b==boss && phase==3) {
+                    float x=delta(b.x-s.x,width), y=delta(b.y-s.y,H);
+                    if(abs(x*s.vy-y*s.vx)<36*hypot(s.vx,s.vy)) damage*=2;
+                }
                 b.hp-=b.r<30?min(2,damage):damage;
                 if(b.hp<=0) destroy(b);
                 s.life = 0;

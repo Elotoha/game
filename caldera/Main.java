@@ -452,6 +452,43 @@ public class Main extends Activity {
             c.restore();
         }
 
+        void reactor(Canvas c,Body b,float x,float y) {
+            c.save();
+            c.translate(x,y);
+            c.rotate((float)toDegrees(b.angle));
+            for(int i=0;i<2;i++) {
+                c.rotate(180);
+                if(game.phase<=i+1) {
+                    brush.setStyle(Paint.Style.STROKE);
+                    float r=b.r*.54f;
+                    rect.set(-r,-r,r,r);
+                    brush.setColor(0xe3111931);
+                    brush.setStrokeWidth(18);
+                    c.drawArc(rect,-60,120,false,brush);
+                    brush.setColor(0xff94a9c2);
+                    brush.setStrokeWidth(8);
+                    c.drawArc(rect,-60,120,false,brush);
+                    brush.setColor(gold);
+                    brush.setStrokeWidth(3);
+                    for(int j=-55;j<60;j+=15) c.drawArc(rect,j,9,false,brush);
+                    brush.setStyle(Paint.Style.FILL);
+                } else {
+                    flame(c,b.r*.48f,0,14,39+12*(float)sin(time*39));
+                    arcs(c,50,0xafffa235,time*98,5,45);
+                }
+            }
+            if(game.phase==3) {
+                brush.setColor(0xe52c0a23);
+                c.drawCircle(0,0,39,brush);
+                arcs(c,35,0xffff643a,time*155,9,30);
+                brush.setColor(0xffff7430);
+                c.drawCircle(0,0,24+4*(float)sin(time*32),brush);
+                brush.setColor(white);
+                c.drawCircle(0,0,14,brush);
+            }
+            c.restore();
+        }
+
         void fortress(Canvas c,Body b,float x,float y) {
             if(game.titan) {
                 machine(c,b,x,y,10,b.r);
@@ -556,7 +593,10 @@ public class Main extends Activity {
                 }
                 else if(b.kind==BOT) machine(c,b,px,py,5,22);
                 else if(b.kind==HUNTER) hunter(c,b,px,py);
-                else if(b==game.boss) fortress(c,b,px,py);
+                else if(b==game.boss) {
+                    fortress(c,b,px,py);
+                    reactor(c,b,px,py);
+                }
                 else if(b.kind==STAR) machine(c,b,px,py,0,40);
                 else {
                     if(b.hp*6<b.maxHp) {
@@ -943,6 +983,11 @@ public class Main extends Activity {
                 if(b.burn>0) flame(c,b.x,b.y,10,32);
                 if(b.stun>0) ring(c,b.x,b.y,b.r,blue,2);
             }
+            if(game.detached>0) machine(c,game.panel,game.panel.x,game.panel.y,11,45*game.detached);
+            if(game.wreck!=null) {
+                Body dead=game.wreck;
+                machine(c,dead,dead.x,dead.y,game.titan?10:game.frost?6:3,dead.r*min(1,game.collapse*2));
+            }
             for(Body a:game.arcs) {
                 for(int j=3;j>0;j--) {
                     brush.setColor(j==1?white:0x5684caff);
@@ -1092,7 +1137,7 @@ public class Main extends Activity {
                     label(c,"+  FLAMMES CONTINUES",w/2,198,18,gold,false);
             }
             if(game.boss!=null) {
-                label(c,game.bossName(),w/2,94,14,gold,false);
+                label(c,game.bossName()+(game.phase==3?"   /   CŒUR EXPOSÉ":"   /   "+game.phase),w/2,94,14,gold,false);
                 brush.setColor(0xcc341017);
                 c.drawRect(w/2-115,100,w/2+115,108,brush);
                 brush.setColor(colors[0]);

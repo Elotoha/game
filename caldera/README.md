@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 2.5](../downloads/caldera-v2.5.apk)
+[Télécharger Caldera 2.6](../downloads/caldera-v2.6.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -74,3 +74,6 @@ Les gris se divisent de façon irrégulière. Les bleus gagnent de la vitesse so
 ## 2.5 · Évolutions
 Reprendre un bonus offensif actif le fait progresser jusqu’au niveau III. Dès le secteur 12, laser, plasma et NOVA commencent au niveau II. Le laser charge plus vite puis se divise sur les roches. Le plasma explose et propage ses arcs. Les missiles III partent par trois. Les ondes deviennent doubles au secteur 11 et neutralisent temporairement les traqueurs et les étoiles au 16. Le feu persiste dès le 13.
 NOVA récupère des capsules, passe au double canon puis se dédouble. Avec un point de coque, le compagnon se sacrifie pour absorber un impact.
+
+## 2.6 · Boss
+À 70 % et 35 % de coque, un blindage saute, un drone est annoncé et le cycle d’attaque accélère. Vise le réacteur exposé à la dernière phase pour doubler les dégâts directs. La carcasse se désintègre en plusieurs explosions pendant un peu plus de deux secondes.
