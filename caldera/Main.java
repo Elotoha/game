@@ -938,7 +938,18 @@ public class Main extends Activity {
 
         void playfield(Canvas c) {
             Body ship=game.ship;
-            for(Body b:game.rocks) drawBody(c,b,false);
+            for(Body b:game.rocks) {
+                drawBody(c,b,false);
+                if(b.burn>0) flame(c,b.x,b.y,10,32);
+                if(b.stun>0) ring(c,b.x,b.y,b.r,blue,2);
+            }
+            for(Body a:game.arcs) {
+                for(int j=3;j>0;j--) {
+                    brush.setColor(j==1?white:0x5684caff);
+                    brush.setStrokeWidth(j*j);
+                    c.drawLine(a.x,a.y,a.vx,a.vy,brush);
+                }
+            }
             if(game.titan && game.boss!=null && !game.boss.entering) {
                 Body plate=game.blade;
                 for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) {
@@ -1019,8 +1030,13 @@ public class Main extends Activity {
                 capsule(c,p);
             }
             if(game.hull>0) {
-                if(game.power[NOVA]>0) {
-                    Body n=game.nova;
+                if(game.portal>0) {
+                    float r=game.portal*60;
+                    ring(c,game.nova.x,game.nova.y,r,blue,3);
+                    ring(c,game.nova.x,game.nova.y,r*.73f,white,1);
+                }
+                if(game.power[NOVA]>0) for(int j=0;j<(game.tier(NOVA)==3?2:1);j++) {
+                    Body n=j==0?game.nova:game.twin;
                     c.save();
                     c.translate(n.x,n.y);
                     c.rotate(90+(float)toDegrees(n.angle));
@@ -1033,6 +1049,11 @@ public class Main extends Activity {
                     rect.set(-20,-20,20,20);
                     brush.setColor(white);
                     c.drawBitmap(novaSprite,null,rect,brush);
+                    if(n.flash>0) ring(c,0,1,5,0xffff6948,2);
+                    if(game.tier(NOVA)>1) for(int x=-8;x<=8;x+=16) {
+                        brush.setColor(gold);
+                        c.drawRoundRect(x-2,-20,x+2,-10,2,2,brush);
+                    }
                     c.restore();
                 }
                 propulsion(c,ship);
@@ -1092,7 +1113,7 @@ public class Main extends Activity {
                 label(c,"RECHARGE LASER",w/2,H-42,16,white,true);
             int row=0;
             for(int i=0;i<names.length;i++) if(game.power[i]>0 && i!=MOTOR)
-                label(c,(i==MISSILE && game.rapidMissiles?"MISSILES II":names[i])+(i==3?"":"  "+(int)ceil(game.power[i])),w-184,40+24*row++,15,colors[i],false);
+                label(c,names[i]+(game.tier(i)==3?" III":game.tier(i)==2?" II":"")+(i==3?"":"  "+(int)ceil(game.power[i])),w-184,40+24*row++,15,colors[i],false);
             brush.setColor(white);
             for(int i=0;i<2;i++) c.drawRect(w-64+11*i,24,w-58+11*i,46,brush);
             for(int i=0;i<2;i++) {
