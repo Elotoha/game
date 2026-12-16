@@ -644,14 +644,16 @@ class Arena {
             float d=distance(b,pulse);
             if(b.lastWave==waveId || b.protection>0 || d>pulse.r+b.r*.75f) continue;
             b.lastWave=waveId;
-            b.flash=.1f;
+            boolean massive=b.kind<STAR && b.r>65;
+            b.flash=massive?.035f:.1f;
             if(!b.entering && b.kind<STAR) {
                 float push=min(180,5800/b.r)/max(1,d);
+                if(massive) push*=.05f;
                 b.vx+=delta(b.x-pulse.x,width)*push;
                 b.vy+=delta(b.y-pulse.y,H)*push;
-                b.spin*=-1;
+                if(!massive) b.spin*=-1;
             }
-            b.hp-=5;
+            b.hp-=massive?1:5;
             if(b.hp<=0) destroy(b);
         }
         if(pulse.r>=300) pulse.r=0;
