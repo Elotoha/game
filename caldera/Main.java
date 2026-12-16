@@ -12,9 +12,10 @@ import static fr.elotoha.caldera.Arena.*;
 
 public class Main extends Activity {
     Flight view;
-    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN"};
+    final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN","GRAVITY WELL TOLL"};
     final MediaPlayer[] tracks=new MediaPlayer[titles.length];
-    static final int DESTIN=4;
+    static final int DESTIN=4, GRAVITY=5;
+    int menuTrack=1;
     int selection, activeTrack=-1;
     boolean foreground, preview;
     int voiceStream;
@@ -41,6 +42,7 @@ public class Main extends Activity {
             tracks[2]=track(attrs,"redline.ogg");
             tracks[3]=track(attrs,"seismic.ogg");
             tracks[DESTIN]=track(attrs,"course_contre_le_destin.mp3");
+            tracks[GRAVITY]=track(attrs,"gravity_well_toll.mp3");
             selection=getPreferences(0).getInt("track",DESTIN);
             view = new Flight();
             setContentView(view);
@@ -55,7 +57,7 @@ public class Main extends Activity {
             player.setAudioAttributes(attrs);
             player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
             player.prepare();
-            player.setLooping(true);
+            player.setOnCompletionListener(this::advanceTrack);
             return player;
         }
     }
@@ -68,13 +70,25 @@ public class Main extends Activity {
         }
     }
 
+    void advanceTrack(MediaPlayer finished) {
+        if(activeTrack<0 || tracks[activeTrack]!=finished) return;
+        int next=(activeTrack+1)%tracks.length;
+        activeTrack=-1;
+        // Automatic transitions leave the user's saved starting track intact.
+        if(view.mode==0 && !preview) menuTrack=next;
+        else selection=next;
+        tracks[next].seekTo(0);
+        volume();
+    }
+
     void volume() {
         boolean playing=foreground && view.mode!=2 && !muted;
         if(playing) pool.autoResume();
         else pool.autoPause();
-        int choice=view.mode==0 && !preview?1:selection;
+        int choice=view.mode==0 && !preview?menuTrack:selection;
         float gain=view.mode==1?.69f:.46f;
         if(choice==DESTIN) gain*=.87f;
+        if(choice==GRAVITY) gain*=.82f;
         for(int i=0;i<tracks.length;i++) {
             MediaPlayer player=tracks[i];
             if(playing && i==choice) {

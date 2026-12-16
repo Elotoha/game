@@ -2,7 +2,7 @@
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 
-[Télécharger Caldera 1.8](../downloads/caldera-v1.8.apk)
+[Télécharger Caldera 1.9](../downloads/caldera-v1.9.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -38,7 +38,7 @@ Approche-toi des capsules pour les attirer. Les effets peuvent se cumuler.
 - ◈ protège la coque et endommage les roches au contact pendant 4 secondes.
 - + répare un point de coque.
 
-Orbit accompagne l’accueil. Les flèches sous Décoller permettent de préécouter et de mémoriser le morceau de jeu parmi Éclipse, Orbit, Redline, Seismic et Course contre le destin. Ce dernier est sélectionné par défaut si aucun choix n’a encore été enregistré. La musique s’arrête en pause et reprend au même endroit.
+Orbit ouvre le menu d’accueil. Les flèches sous Décoller permettent de choisir et de mémoriser le premier morceau de la partie. Par défaut, la playlist commence par Course contre le destin, puis enchaîne Gravity Well Toll, Éclipse, Orbit, Redline et Seismic avant de revenir au début. La musique s’arrête en pause et reprend au même endroit.
 
 Le bouton en haut à droite met le jeu en pause. Le son se règle au même endroit dans les menus.
 
