@@ -13,7 +13,7 @@ import static fr.elotoha.caldera.Arena.*;
 public class Main extends Activity {
     Flight view;
     final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN","GRAVITY WELL TOLL","IGNITE THE DRIVE"};
-    final MediaPlayer[] tracks=new MediaPlayer[titles.length+1];
+    final MediaPlayer[] tracks=new MediaPlayer[titles.length+2];
     static final int DESTIN=4, GRAVITY=5, IGNITE=6;
     int menuTrack=1;
     int selection, activeTrack=-1;
@@ -48,6 +48,8 @@ public class Main extends Activity {
             tracks[IGNITE]=track(attrs,"ignite_the_drive.mp3");
             tracks[titles.length]=track(attrs,"crown.ogg");
             tracks[titles.length].setLooping(true);
+            tracks[titles.length+1]=track(attrs,"pursuit.ogg");
+            tracks[titles.length+1].setLooping(true);
             selection=getPreferences(0).getInt("track",DESTIN);
             view = new Flight();
             setContentView(view);
@@ -71,7 +73,7 @@ public class Main extends Activity {
         long now=android.os.SystemClock.uptimeMillis();
         if(view.mode==1 && !announcements.isEmpty() && now>=nextVoice) {
             voiceStream=pool.play(sounds[announcements.remove()],voiceLevel,voiceLevel,3,0,1.02f);
-            nextVoice=now+1350;
+            nextVoice=now+1590;
             duck=.94f;
         }
     }
@@ -94,13 +96,15 @@ public class Main extends Activity {
     float musicLevel=1, effectsLevel=1, voiceLevel=1;
 
     int choice() {
-        if(view.mode==1 && view.game.sector%5==0) return titles.length;
+        if(view.mode==1 && view.game.warp.active) return titles.length+1;
+        if(view.mode==1 && view.game.launch) return titles.length;
+        if(view.mode==1 && view.game.sector%5==0 && view.game.recap<=0) return titles.length;
         return view.mode==0 && !preview?menuTrack:selection;
     }
 
     void gain(int i,float envelope) {
         float level=(view.mode==1?.69f:.46f)*musicLevel*envelope;
-        level*=i==DESTIN?.87f:i==GRAVITY?.82f:1;
+        level*=i==DESTIN?.87f:i==GRAVITY?.82f:i>=titles.length?.67f:1;
         level*=1-.47f*min(1,duck*2);
         tracks[i].setVolume(level,level);
     }
@@ -127,7 +131,10 @@ public class Main extends Activity {
 
     void mix(float dt) {
         if(!foreground || muted || view.mode==2) return;
-        if(activeTrack!=choice()) volume();
+        if(activeTrack!=choice()) {
+            if(view.game.warp.active && view.game.warp.time<.08f) tracks[titles.length+1].seekTo(0);
+            volume();
+        }
         duck=max(0,duck-dt);
         closeDelay-=dt;
         mixerTick-=dt;
@@ -152,7 +159,7 @@ public class Main extends Activity {
         }
         int i=activeTrack;
         if(i<0) return;
-        float fade=i==titles.length?0:max(0,1-(tracks[i].getDuration()-tracks[i].getCurrentPosition())/2200f);
+        float fade=i>=titles.length?0:max(0,1-(tracks[i].getDuration()-tracks[i].getCurrentPosition())/2200f);
         if(fade>0 && fadeTrack<0) {
             fadeTrack=(i+1)%titles.length;
             gain(fadeTrack,0);
@@ -256,7 +263,7 @@ public class Main extends Activity {
                     return;
                 }
                 if(id==COLLAPSE || (id>=STONE && id<COLLAPSE && pitch<.92)) duck=.67f;
-                float gain = effectsLevel*(id==FIRE?.15f:id==ALARM?.74f:id==JET?.24f:.96f);
+                float gain = effectsLevel*(id==FIRE?.15f:id==ALARM?.74f:id==JET?.24f:id>=STONE?.64f:.96f);
                 float pan = max(0,min(1,x/width));
                 pool.play(sounds[id],gain*(1-.75f*pan),gain*(.25f+.75f*pan),id==ALARM?2:1,0,pitch);
             }
@@ -328,6 +335,7 @@ public class Main extends Activity {
 
         void change(int next) {
             if(next!=1) {
+                nextVoice=0;
                 announcements.clear();
                 if(voiceStream!=0) pool.stop(voiceStream);
             }
@@ -1250,6 +1258,7 @@ public class Main extends Activity {
                 label(c,"DESTRUCTION   "+game.destroyedPoints+"     ×"+game.peak+" MAX",0,148,16,white,false);
                 label(c,"TEMPS  +"+game.timeBonus+"      COQUE  +"+game.cleanBonus,0,177,16,blue,false);
                 label(c,"SCORE   "+game.score,0,209,18,white,true);
+                if(game.launch) label(c,"PORTAIL   /   HYPERESPACE",0,258,19,blue,true);
                 c.restore();
             } else {
             if(game.remaining==0)
@@ -1261,6 +1270,8 @@ public class Main extends Activity {
             if(game.cargoDelay>0 && game.cargoDelay<=1.3f)
                 label(c,"TRANSPORT   /   BONUS",w/2,163,23,gold,true);
             if(game.banner>0) {
+                if(game.exitTitle>0)
+                    label(c,game.warp.energy>0?"ÉCHAPPÉE   +"+game.warp.points:"PORTAIL DE SECOURS",w/2,265,20,gold,true);
                 if(game.incoming && system>=0) label(c,regions[system],w/2,120,14,blue,false);
                 String title=game.sectorTitle();
                 label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+title:game.squad==STAR?"ALERTE   /   ÉTOILES":"ALERTE   /   TRAQUEUR",
@@ -1354,8 +1365,32 @@ public class Main extends Activity {
         float orbitTime,parallaxX,parallaxY;
         final String[] regions={"ORÉE","ÉCLIPSE","ANNEAUX","ÉPAVES","HORIZON","SUPERNOVA"};
 
+        final float[] distortion=new float[33*19*2];
+
+        void skyLayer(Canvas c,Bitmap image) {
+            Body shock=null;
+            if(mode==1 && !game.warp.active) for(Body blast:game.blasts) {
+                if(blast.r>105 && blast.life>.33f && (shock==null || shock.life<blast.life)) shock=blast;
+            }
+            if(shock==null) {
+                c.drawBitmap(image,null,rect,brush);
+                return;
+            }
+            float radius=shock.r*1.7f*(float)sqrt(1-shock.life);
+            int k=0;
+            for(int j=0;j<=18;j++) for(int i=0;i<=32;i++) {
+                float x=rect.left+rect.width()*i/32,y=rect.top+rect.height()*j/18;
+                float dx=x-shock.x,dy=y-shock.y,d=(float)hypot(dx,dy);
+                float ripple=(d-radius)/32;
+                float shift=13*shock.life*(float)exp(-ripple*ripple)/max(1,d);
+                distortion[k++]=x+dx*shift;
+                distortion[k++]=y+dy*shift;
+            }
+            c.drawBitmapMesh(image,32,18,distortion,0,null,0,brush);
+        }
+
         void panorama(Canvas c,float dt) {
-            int region=mode==0?-1:((game.sector-1)/5)%6;
+            int region=mode==0?-1:(((game.recap>0?game.completed:game.sector)-1)/5)%6;
             if(region>=0 && region!=system) {
                 try(java.io.InputStream a=getAssets().open("space"+region+".jpg");
                     java.io.InputStream b=getAssets().open("world"+region+".webp")) {
@@ -1376,7 +1411,7 @@ public class Main extends Activity {
             float lift=20*(float)cos(t*.061+parallaxY*.0007);
             brush.setColor(white);
             rect.set(drift-40,lift-35,w+drift+40,H+lift+35);
-            c.drawBitmap(region<0?sky:gas,null,rect,brush);
+            skyLayer(c,region<0?sky:gas);
             if(region>=0) {
                 float radius=region==4?215:region==1?160:region==3?223:315;
                 c.save();
@@ -1429,6 +1464,131 @@ public class Main extends Activity {
             }
         }
 
+        // Perspective projection. The bend tends to zero at the collision plane.
+        float depth(float z) { return 271/(1+z*.51f); }
+        float bendX(float z) {
+            return w/2+114*(float)sin(z*.27)*min(1,z*.52f)*(float)sin(game.warp.time*.83+z*.32);
+        }
+        float bendY(float z) {
+            return H/2+65*(float)sin(z*.29)*min(1,z*.52f)*(float)cos(game.warp.time*.61+z*.3);
+        }
+        final float[] rails=new float[24*4];
+        final Shader throat=new RadialGradient(0,0,1,
+            new int[]{0xffedfaff,0xff47b9ff,0xff245acc,0x00341264},new float[]{0,.12f,.33f,1},Shader.TileMode.CLAMP);
+
+        void tunnel(Canvas c) {
+            Passage p=game.warp;
+            float t=p.time, travel=t*2.45f+.026f*t*t;
+            c.drawColor(0xe708021e);
+            c.save();
+            c.translate(bendX(11),bendY(11));
+            c.scale(116,116);
+            brush.setColor(white);
+            brush.setShader(throat);
+            c.drawCircle(0,0,1,brush);
+            brush.setShader(null);
+            c.restore();
+            float lastX=0,lastY=0,lastR=0;
+            for(int j=25;j>=-2;j--) {
+                float z=j*.46f-travel%.46f;
+                float r=depth(z), x=bendX(z), y=bendY(z);
+                int alpha=min(185,(int)(24+r*.7f));
+                if(j<25) {
+                    for(int i=0;i<24;i++) {
+                        double a=i*PI/12+t*.17;
+                        float dx=(float)cos(a),dy=(float)sin(a);
+                        rails[4*i]=lastX+dx*lastR;
+                        rails[4*i+1]=lastY+dy*lastR;
+                        rails[4*i+2]=x+dx*r;
+                        rails[4*i+3]=y+dy*r;
+                    }
+                    brush.setColor(Color.argb(alpha/2,125,133,255));
+                    brush.setStrokeWidth(max(1,r*.009f));
+                    c.drawLines(rails,brush);
+                }
+                boolean pulse=(j+(int)(travel/.46f))%5==0;
+                ring(c,x,y,r,Color.argb(alpha/4,45,91,255),r*.104f);
+                ring(c,x,y,r,Color.argb(alpha,pulse?220:70,pulse?91:187,255),max(1,r*.016f));
+                lastX=x;lastY=y;lastR=r;
+            }
+            for(int i=0;i<84;i++) {
+                float z=(i*1.737f+200-travel*2)%9;
+                float r=depth(z);
+                double a=i*1.663+t*.1;
+                float dx=(float)cos(a)*r*.9f,dy=(float)sin(a)*r*.9f;
+                brush.setColor(0x99aadaff);
+                brush.setStrokeWidth(1+r*.006f);
+                c.drawLine(bendX(z)+dx,bendY(z)+dy,bendX(z)+dx*1.19f,bendY(z)+dy*1.19f,brush);
+            }
+            for(int i=p.gates.size()-1;i>=0;i--) {
+                Body o=p.gates.get(i);
+                float z=o.life;
+                if(z>10) continue;
+                float d=depth(z),x=bendX(z)+o.x*d,y=bendY(z)+o.y*d,r=d*o.r;
+                if(o.kind==0) {
+                    c.save();
+                    c.translate(x,y);
+                    ring(c,0,0,r,0x55ffac11,r*.28f);
+                    ring(c,0,0,r,gold,max(2,r*.07f));
+                    arcs(c,r*.86f,white,t*92,8,31);
+                    arcs(c,r*1.13f,gold,-t*62,4,50);
+                    c.restore();
+                } else {
+                    ring(c,x,y,r,0x99ff463a,max(2,r*.18f));
+                    asteroid(c,0,0,x,y,r*1.27f,t*2+o.x,false);
+                }
+            }
+            for(Body bolt:p.bolts) {
+                float z=bolt.life,d=depth(z);
+                brush.setColor(0xff97ffff);
+                brush.setStrokeWidth(2+d*.021f);
+                c.drawLine(bendX(z)+bolt.x*d,bendY(z)+bolt.y*d,
+                    bendX(z+.42f)+bolt.x*depth(z+.42f),bendY(z+.42f)+bolt.y*depth(z+.42f),brush);
+            }
+            if(p.flash>0) {
+                float z=p.hitZ,r=depth(z)*.35f;
+                float x=bendX(z)+p.hitX*depth(z),y=bendY(z)+p.hitY*depth(z);
+                int k=min(35,(int)((.32f-p.flash)*111)),u=k%6*192,v=k/6*192;
+                frame.set(u,v,u+192,v+192);
+                rect.set(x-r,y-r,x+r,y+r);
+                brush.setColor(white);
+                c.drawBitmap(fire,frame,rect,brush);
+            }
+            c.save();
+            c.translate(w/2+p.x*271,H/2+p.y*271);
+            c.rotate(p.vx*16);
+            c.scale(1,.70f+p.vy*.08f);
+            flame(c,-9,24,9,65+12*(float)sin(t*52));
+            flame(c,9,24,9,65+12*(float)cos(t*52));
+            fighter(c,0,0,39,0);
+            c.restore();
+            if(p.wall>.43f) c.drawColor(0x44ff381c);
+            if(mode!=1) return;
+            label(c,"HYPERESPACE   /   "+(int)ceil(20-t)+" s",w/2,43,22,white,true);
+            label(c,"ANNEAUX   "+p.rings+"    +"+p.points,w/2,71,16,gold,true);
+            label(c,"AVANCE",101,39,14,white,true);
+            for(int i=0;i<5;i++) {
+                brush.setColor(i>=p.energy?0x6655788b:p.energy<=2?colors[0]:blue);
+                c.drawRoundRect(34+28*i,51,58+28*i,61,3,3,brush);
+            }
+            for(int i=0;i<2;i++) if(fingers[i]>=0) {
+                ring(c,cx[i],cy[i],stickSize,0x7585dfff,2);
+                brush.setColor(0x9aaefbff);
+                c.drawCircle(cx[i]+dx[i]*stickSize,cy[i]+dy[i]*stickSize,16,brush);
+            }
+            if(p.energy<=2) {
+                brush.setColor(Color.argb((int)(86+42*sin(16*t)),255,63,15));
+                brush.setStrokeWidth(20);
+                brush.setStyle(Paint.Style.STROKE);
+                c.drawRect(0,0,w,H,brush);
+                brush.setStyle(Paint.Style.FILL);
+                label(c,"ONDE DE FEU PROCHE",w/2,104,15,colors[0],true);
+            }
+            if(t<3) label(c,"TRAVERSE LES ANNEAUX   •   TIRE SUR LES ROCHERS",w/2,533,17,gold,true);
+            brush.setColor(white);
+            for(int i=0;i<2;i++) c.drawRect(w-64+11*i,24,w-58+11*i,46,brush);
+        }
+
         protected void onDraw(Canvas c) {
             long now=System.nanoTime();
             float dt=min(.05f,(now-previous)*1e-9f);
@@ -1461,10 +1621,11 @@ public class Main extends Activity {
                 c.drawColor(0x3500091f);
                 c.save();
                 if(mode==1) c.translate(game.shake*(float)sin(time*163),game.shake*(float)cos(time*143));
-                playfield(c);
+                if(game.warp.active) tunnel(c);
+                else playfield(c);
                 c.restore();
             }
-            if(mode==1) hud(c);
+            if(mode==1) {if(!game.warp.active) hud(c);}
             else if(mode!=3 || since>=1.25f) menu(c);
             postInvalidateOnAnimation();
         }

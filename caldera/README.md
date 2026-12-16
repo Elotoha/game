@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 2.8](../downloads/caldera-v2.8.apk)
+[Télécharger Caldera 3.0](../downloads/caldera-v3.0.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -84,3 +84,25 @@ Chaque seconde restante vaut 100 points, une coque sans impact en rapporte 5 000
 
 ## 2.8 · Commandes
 Ouvre Réglages depuis l’accueil ou la pause pour ajuster les volumes de la musique, des effets et des voix, les vibrations, la rotation, la taille des joysticks, le mode gaucher et l’assistance à la visée. Le chevron indique la dérive. Sur une manette Android, le stick gauche pilote et le droit vise et tire. A et R1 tirent, Start lance la partie ou bascule la pause.
+
+## 3.0 · Hyperespace
+À la fin de chaque secteur de boss, garde la direction pour déplacer le vaisseau dans le tunnel et maintiens le tir pour briser les obstacles. La musique Pursuit dure vingt secondes. Chaque anneau rapporte 500 points et rétablit une unité d’avance. Chaque rocher détruit rapporte 250 points. Les parois et les collisions réduisent l’avance. Si elle tombe à zéro, le portail de secours conserve le secteur débloqué, le score antérieur et la coque.
+
+| Anneaux franchis | Gain supplémentaire |
+|---|---|
+| 3 | Missiles |
+| 6 | NOVA |
+| 10 | NOVA III |
+| 14 | Un point de réparation |
+
+Pour recréer Pursuit, exécuter `python pursuit.py` avec NumPy, SciPy et FFmpeg.
+
+## Tests de simulation
+Avec un JDK, depuis ce répertoire, exécuter dans un terminal
+
+```sh
+out=$(mktemp -d)
+javac -d "$out" Arena.java tests/*.java
+java -ea -cp "$out" fr.elotoha.caldera.DiamondTest
+java -ea -cp "$out" fr.elotoha.caldera.CampaignTest
+```

@@ -140,7 +140,8 @@ class Arena {
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
         engine=min(3,(level-1)/2);
-        recap=0;
+        warp.active=launch=false;
+        exitTitle=recap=0;
         wreck=null;
         collapse=detached=0;
         drops=0;
@@ -170,8 +171,129 @@ class Arena {
     int convoys;
     void award(int level,int rating) {}
 
+    // Coordinates in tunnel radii. z=0 is the plane of the ship.
+    static class Passage {
+        final ArrayList<Body> gates=new ArrayList<>(), bolts=new ArrayList<>();
+        float x,y,vx,vy,time,delay,flash,hitX,hitY,hitZ,wall;
+        int rings,energy,points;
+        boolean active;
+        void begin(int sector) {
+            active=true;
+            x=y=vx=vy=time=delay=flash=wall=0;
+            energy=5;
+            points=rings=0;
+            gates.clear();
+            bolts.clear();
+            for(int i=0;i<36;i++) {
+                Body o=new Body();
+                double angle=i*.92+sector*.39;
+                float r=.32f+.27f*(float)abs(sin(i*1.16));
+                o.x=r*(float)cos(angle);
+                o.y=r*(float)sin(angle);
+                o.kind=i%2;
+                if(o.kind==1) {
+                    o.x*=-.68f;
+                    o.y*=-.68f;
+                }
+                o.life=5.1f+i*1.49f;
+                o.r=o.kind==0?.32f:.215f;
+                gates.add(o);
+            }
+        }
+    }
+    final Passage warp=new Passage();
+    boolean launch;
+    float exitTitle;
+
+    void loseSpeed() {
+        if(warp.wall>0) return;
+        warp.wall=.68f;
+        warp.energy--;
+        sound(HIT,width/2,.84f);
+        feedback(60);
+    }
+
+    void travel(float dt) {
+        Passage p=warp;
+        p.time+=dt;
+        p.flash-=dt;
+        p.delay-=dt;
+        p.wall-=dt;
+        p.vx+=(thrustX*1.96f-p.vx)*dt*7;
+        p.vy+=(thrustY*1.96f-p.vy)*dt*7;
+        p.x+=dt*p.vx;
+        p.y+=dt*p.vy;
+        float dist=(float)hypot(p.x,p.y);
+        if(dist>.91f) {
+            p.x*=.88f/dist;
+            p.y*=.88f/dist;
+            p.vx=-p.x;
+            p.vy=-p.y;
+            loseSpeed();
+        }
+        if(firing && p.delay<=0) {
+            Body bolt=new Body();
+            bolt.x=p.x;
+            bolt.y=p.y;
+            bolt.life=0;
+            p.bolts.add(bolt);
+            sound(FIRE,width/2+p.x*220,1.26f);
+            p.delay=.13f;
+        }
+        float advance=dt*(2.45f+p.time*.052f);
+        for(int i=p.bolts.size()-1;i>=0;i--) {
+            Body bolt=p.bolts.get(i);
+            bolt.life+=dt*8;
+            if(bolt.life>11) p.bolts.remove(i);
+        }
+        for(int i=p.gates.size()-1;i>=0;i--) {
+            Body o=p.gates.get(i);
+            o.life-=advance;
+            if(o.kind==1) for(int j=p.bolts.size()-1;j>=0;j--) {
+                Body bolt=p.bolts.get(j);
+                if(abs(o.life-bolt.life)<.16f && hypot(o.x-bolt.x,o.y-bolt.y)<.26) {
+                    p.bolts.remove(j);
+                    p.hitX=o.x;
+                    p.hitY=o.y;
+                    p.hitZ=o.life;
+                    p.flash=.32f;
+                    p.points+=250;
+                    sound(STONE,width/2+o.x*220,1.34f);
+                    o.kind=-1;
+                    break;
+                }
+            }
+            if(o.kind<0) p.gates.remove(i);
+            else if(o.life<=0) {
+                if(hypot(p.x-o.x,p.y-o.y)<o.r+(o.kind==1?.09f:0)) {
+                    if(o.kind==0) {
+                        p.rings++;
+                        p.points+=500;
+                        p.energy=min(5,p.energy+1);
+                        sound(ALARM,width/2,1.61f);
+                    } else loseSpeed();
+                }
+                p.gates.remove(i);
+            }
+        }
+        if(p.time>=20-.0005f || p.energy<=0) {
+            p.active=false;
+            exitTitle=1.6f;
+            if(p.energy>0) {
+                score+=p.points;
+                if(p.rings>=3) power[MISSILE]=9;
+                if(p.rings>=6) { power[NOVA]=20; escort(0); }
+                if(p.rings>=10) upgrades[NOVA]=3;
+                if(p.rings>=14) hull=min(5,hull+1);
+            } else sound(COLLAPSE,width/2,.87f);
+            sectorScore=score;
+            signal();
+        }
+    }
+
     void finishSector() {
         completed=sector;
+        launch=sector%5==0;
         destroyedPoints=score-sectorScore;
         timeBonus=round(remaining*100);
         cleanBonus=hits==0?5000:0;
@@ -1136,6 +1258,8 @@ class Arena {
     }
 
     void update(float dt) {
+        if(warp.active) {travel(dt);return;}
+        exitTitle-=dt;
         effects(dt);
         prismTime-=dt;
         pilot(dt);
@@ -1143,8 +1267,14 @@ class Arena {
         rumbleDelay-=dt;
         missileDelay-=dt;
         if(recap>0) {
+            shake=max(0,shake-26*dt);
             recap-=dt;
-            if(recap<=0) signal();
+            if(recap<=0) {
+                if(launch) {
+                    warp.begin(completed);
+                    launch=false;
+                } else signal();
+            }
             return;
         }
         if(incoming) {
@@ -1186,6 +1316,7 @@ class Arena {
             if(interval<=0) {
                 interval=remaining<24?2.8f:4;
                 if(remaining<24 && rocks.size()<9) arriveHunter(INTERCEPTOR);
+                if(remaining<14 && rocks.size()<10) arriveHunter(2);
                 if(rocks.size()<12) arriveHunter(random.nextInt(hunters.length));
                 if(rocks.size()<6) arrive(STAR);
             }
@@ -1362,6 +1493,19 @@ class Arena {
                 if(!b.entering) {
                     b.vx += s.vx*9/mass(b);
                     b.vy += s.vy*9/mass(b);
+                }
+                if(b.kind<STAR && b.flash<=0 && debris.size()<96) {
+                    Body flake=new Body();
+                    flake.kind=b.kind;
+                    flake.texture=theme;
+                    flake.x=s.x;
+                    flake.y=s.y;
+                    flake.vx=b.vx-s.vx*.12f;
+                    flake.vy=b.vy-s.vy*.12f;
+                    flake.r=5;
+                    flake.spin=15;
+                    flake.life=.31f;
+                    debris.add(flake);
                 }
                 b.flash = .065f;
                 burst(s,5,b.kind);
