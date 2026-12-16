@@ -189,7 +189,8 @@ public class Main extends Activity {
     }
 
     public void onBackPressed() {
-        if(view.mode==1) view.pause();
+        if(view.settings) view.settings=false;
+        else if(view.mode==1) view.pause();
         else if(view.mode!=0) view.change(0);
         else finish();
     }
@@ -263,6 +264,10 @@ public class Main extends Activity {
 
         Flight() throws IOException {
             super(Main.this);
+            setFocusableInTouchMode(true);
+            requestFocus();
+            for(int i=0;i<config.length;i++) config[i]=getPreferences(0).getInt("option"+i,config[i]);
+            configure();
             createMesh();
             try(java.io.InputStream stream=getAssets().open("nova.png")) {
                 novaSprite=BitmapFactory.decodeStream(stream);
@@ -331,6 +336,7 @@ public class Main extends Activity {
                 suspended=mode==2;
                 chosen=highest;
             }
+            trigger=false;
             mode=next;
             since=0;
             release(0);
@@ -342,10 +348,110 @@ public class Main extends Activity {
             if(mode==1) change(2);
         }
 
+        boolean settings, leftHand;
+        float stickSize;
+        final String[] controls={"MUSIQUE","EFFETS","VOIX","VIBRATIONS","ROTATION","JOYSTICKS","GAUCHER","AIDE À LA VISÉE"};
+        final int[] config={4,4,4,1,1,1,0,0};
+        final String[] levels={"NON","DOUCES","FORTES"};
+        final String[] sizes={"PETITS","NORMAUX","GRANDS"};
+
+        void configure() {
+            musicLevel=config[0]*.25f;
+            effectsLevel=config[1]*.25f;
+            voiceLevel=config[2]*.25f;
+            vibration=config[3];
+            game.sensitivity=.75f+config[4]*.25f;
+            stickSize=40+config[5]*15;
+            leftHand=config[6]!=0;
+            game.assist=config[7]!=0;
+        }
+
+        void options(Canvas c) {
+            c.drawColor(0xe0050a18);
+            label(c,"RÉGLAGES",w/2,58,32,white,true);
+            for(int i=0;i<config.length;i++) {
+                float y=104+i*52;
+                brush.setColor(0xb51b3351);
+                c.drawRoundRect(w/2-234,y-21,w/2+234,y+22,9,9,brush);
+                label(c,controls[i],w/2-113,y+6,16,white,true);
+                int n=config[i];
+                String text=i<3?n*25+" %":i==3?levels[n]:i==4?(75+n*25)+" %":i==5?sizes[n]:n==1?"OUI":"NON";
+                label(c,text,w/2+117,y+6,17,blue,true);
+                label(c,"‹",w/2+24,y+9,26,gold,true);
+                label(c,"›",w/2+208,y+9,26,gold,true);
+            }
+            label(c,"RETOUR",w/2,553,21,gold,true);
+        }
+
+        void adjust(float x,float y) {
+            if(y>=510) {settings=false;return;}
+            int i=round((y-104)/52);
+            if(i<0 || i>=config.length || abs(x-w/2)>234) return;
+            int choices=i<3?5:i<6?3:2;
+            config[i]=(config[i]+(x<w/2+117?choices-1:1))%choices;
+            getPreferences(0).edit().putInt("option"+i,config[i]).apply();
+            configure();
+            if(i==3) game.feedback(70);
+            if(!muted && i==2) pool.play(sounds[VOICE],voiceLevel,voiceLevel,3,0,1);
+            if(!muted && i==1) game.sound(FIRE,w/2,1);
+        }
+
+        public boolean onGenericMotionEvent(MotionEvent e) {
+            if(mode!=1 || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.onGenericMotionEvent(e);
+            float x=e.getAxisValue(MotionEvent.AXIS_X), y=e.getAxisValue(MotionEvent.AXIS_Y);
+            game.thrustX=abs(x)>.15f?x:0;
+            game.thrustY=abs(y)>.15f?y:0;
+            float a=e.getAxisValue(MotionEvent.AXIS_Z), b=e.getAxisValue(MotionEvent.AXIS_RZ);
+            if(hypot(a,b)<.2) {
+                a=e.getAxisValue(MotionEvent.AXIS_RX);
+                b=e.getAxisValue(MotionEvent.AXIS_RY);
+            }
+            game.firing=trigger || hypot(a,b)>.25 || e.getAxisValue(MotionEvent.AXIS_RTRIGGER)>.35f;
+            if(hypot(a,b)>.25) game.aim=(float)atan2(b,a);
+            return true;
+        }
+
+        boolean trigger;
+        public boolean onKeyDown(int key,KeyEvent e) {
+            if(!e.isFromSource(InputDevice.SOURCE_GAMEPAD)) return super.onKeyDown(key,e);
+            if(e.getRepeatCount()!=0) return true;
+            if(settings) {settings=false;return true;}
+            if(key==KeyEvent.KEYCODE_BUTTON_START || key==KeyEvent.KEYCODE_BUTTON_A && mode!=1) {
+                if(mode==1) pause();
+                else {
+                    if(mode!=2 && !suspended) game.start(mode==0?chosen:game.sector);
+                    suspended=false;
+                    change(1);
+                }
+                return true;
+            }
+            if(mode==1 && (key==KeyEvent.KEYCODE_BUTTON_A || key==KeyEvent.KEYCODE_BUTTON_R1)) {
+                trigger=game.firing=true;
+                return true;
+            }
+            return super.onKeyDown(key,e);
+        }
+
+        public boolean onKeyUp(int key,KeyEvent e) {
+            if(key==KeyEvent.KEYCODE_BUTTON_A || key==KeyEvent.KEYCODE_BUTTON_R1) {
+                trigger=game.firing=false;
+                return true;
+            }
+            return super.onKeyUp(key,e);
+        }
+
         public boolean onTouchEvent(MotionEvent e) {
             int action=e.getActionMasked(), index=e.getActionIndex();
             int id=e.getPointerId(index);
             float x=e.getX(index)/scale, y=e.getY(index)/scale;
+            if(settings) {
+                if(action==MotionEvent.ACTION_DOWN) adjust(x,y);
+                return true;
+            }
+            if(action==MotionEvent.ACTION_DOWN && (mode==0 || mode==2) && y<78 && (mode==0?x<166:x>w-166)) {
+                settings=true;
+                return true;
+            }
             if(mode==3 && since<1.25f) return true;
             if(action==MotionEvent.ACTION_DOWN && mode==0 && !suspended && abs(y-329)<25 && abs(x-w/2)<185) {
                 chosen=1+(chosen-1+(x<w/2?highest-1:1))%highest;
@@ -376,7 +482,7 @@ public class Main extends Activity {
                         change(1);
                     } else if(mode>1 && abs(x-w/2)<90 && abs(y-470)<28) change(0);
                 } else {
-                    int i=x<w/2?0:1;
+                    int i=(x<w/2)!=leftHand?0:1;
                     if(fingers[i]==-1) {
                         fingers[i]=id;
                         cx[i]=x;
@@ -392,8 +498,8 @@ public class Main extends Activity {
                     if(k<0) continue;
                     float a=e.getX(k)/scale-cx[i], b=e.getY(k)/scale-cy[i];
                     float length=(float)hypot(a,b);
-                    dx[i]=a/max(55,length);
-                    dy[i]=b/max(55,length);
+                    dx[i]=a/max(stickSize,length);
+                    dy[i]=b/max(stickSize,length);
                     if(i==0) {
                         game.thrustX=dx[i];
                         game.thrustY=dy[i];
@@ -1110,6 +1216,18 @@ public class Main extends Activity {
                     }
                     c.restore();
                 }
+                float speed=(float)hypot(ship.vx,ship.vy);
+                if(speed>25) {
+                    c.save();
+                    c.translate(ship.x,ship.y);
+                    c.rotate((float)toDegrees(atan2(ship.vy,ship.vx)));
+                    brush.setColor(0x9ca6ebff);
+                    brush.setStrokeWidth(2);
+                    float offset=51+min(18,speed*.06f);
+                    c.drawLine(offset-6,-6,offset,0,brush);
+                    c.drawLine(offset-6,6,offset,0,brush);
+                    c.restore();
+                }
                 propulsion(c,ship);
                 drawBody(c,ship,true);
                 if(game.power[2]>0 || game.grace>0) shield(c,ship);
@@ -1184,15 +1302,16 @@ public class Main extends Activity {
             for(int i=0;i<2;i++) c.drawRect(w-64+11*i,24,w-58+11*i,46,brush);
             for(int i=0;i<2;i++) {
                 boolean active=fingers[i]>=0;
-                float x=active?cx[i]:i==0?125:w-125, y=active?cy[i]:481;
-                ring(c,x,y,58,0x75b9e8ff,1.8f);
+                float x=active?cx[i]:(i==0)!=leftHand?125:w-125, y=active?cy[i]:481;
+                ring(c,x,y,stickSize+3,0x75b9e8ff,1.8f);
                 brush.setColor(active?0x995deaff:0x40b9e8ff);
-                c.drawCircle(x+dx[i]*51,y+dy[i]*51,22,brush);
+                c.drawCircle(x+dx[i]*stickSize*.92f,y+dy[i]*stickSize*.92f,22,brush);
                 if(!active) label(c,i==0?"POUSSÉE":"TIR",x,568,13,white,false);
             }
         }
 
         void menu(Canvas c) {
+            if(settings) {options(c);return;}
             if(mode==0 || mode==2) {
                 if(mode==2) c.drawColor(0xe0050a18);
                 asteroid(c,0,0,.063f*w,170,174,time*.064f,false);
@@ -1200,6 +1319,7 @@ public class Main extends Activity {
                 asteroid(c,2,2,.8f*w,97,46,time*.15f,false);
                 fighter(c,w/2,112+5*(float)sin(time*2),49,.32f);
             } else c.drawColor(0xb2040919);
+            if(mode==0 || mode==2) label(c,"RÉGLAGES",mode==0?86:w-86,43,16,gold,true);
             label(c,muted?"SON  ×":"SON  +",mode==2?64:w-64,43,15,white,false);
             label(c,mode==3?"IMPACT":"C A L D E R A",w/2,232,min(78,w*.076f),white,true);
             String summary="SECTEUR   "+game.sector+"     /     SCORE   "+game.score;
@@ -1224,8 +1344,8 @@ public class Main extends Activity {
                 label(c,"MUSIQUE",w/2,453,11,white,false);
                 label(c,titles[selection],w/2,478,16,blue,false);
                 label(c,"›",w/2+153,471,30,gold,true);
-                label(c,"Glisse à gauche pour accélérer",w/2,525,17,white,false);
-                label(c,"Maintiens et glisse à droite pour viser et tirer",w/2,557,17,white,false);
+                label(c,leftHand?"Glisse à droite pour accélérer":"Glisse à gauche pour accélérer",w/2,525,17,white,false);
+                label(c,leftHand?"Glisse à gauche pour viser et tirer":"Maintiens et glisse à droite pour viser et tirer",w/2,557,17,white,false);
             }
         }
 

@@ -704,9 +704,24 @@ class Arena {
     }
     final ArrayList<Body> arcs=new ArrayList<>();
 
+    float sensitivity=1;
+    boolean assist;
     void pilot(float dt) {
-        float rotation=(3.4f+engine*1.6f)*dt;
-        float turn=delta(aim-ship.angle,(float)(PI*2));
+        float rotation=(3.4f+engine*1.6f)*dt*sensitivity;
+        float adjusted=aim;
+        if(assist && firing) {
+            float best=.13f;
+            for(Body rock:rocks) {
+                if(rock.protection>0 || rock.entering) continue;
+                float angle=(float)atan2(rock.y-ship.y,rock.x-ship.x);
+                float diff=delta(angle-aim,(float)(2*PI));
+                if(abs(diff)<best) {
+                    adjusted=aim+.68f*diff;
+                    best=abs(diff);
+                }
+            }
+        }
+        float turn=delta(adjusted-ship.angle,(float)(PI*2));
         ship.angle+=max(-rotation,min(rotation,turn));
         float acceleration=82+engine*95;
         ship.vx+=(thrustX*acceleration-ship.vx*.245f)*dt;
@@ -1152,6 +1167,7 @@ class Arena {
                 arriveHunter(3);
             } else if(!titan) arrive(0);
             if(sector%5==0) arrive(BOSS);
+            if(sector==10) power[MISSILE]=6;
             grace=2;
         }
         if(encounter==CONVOY && cargo==null && cargoDelay<=0 && convoys>0) {
@@ -1168,7 +1184,8 @@ class Arena {
             interval-=dt;
             if(interval<=1.5f && interval+dt>1.5f) sound(ALARM,width/2,1);
             if(interval<=0) {
-                interval=5;
+                interval=remaining<24?2.8f:4;
+                if(remaining<24 && rocks.size()<9) arriveHunter(INTERCEPTOR);
                 if(rocks.size()<12) arriveHunter(random.nextInt(hunters.length));
                 if(rocks.size()<6) arrive(STAR);
             }
