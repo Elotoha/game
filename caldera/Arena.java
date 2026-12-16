@@ -20,7 +20,7 @@ class Arena {
     boolean firing, incoming;
     float aim, remaining, enemyDelay, missileDelay, rumbleDelay;
     int engine, theme, drops;
-    static final int HUNTER=4, LASER=7, BOT=7;
+    static final int HUNTER=5, LASER=7, BOT=8;
     final ArrayList<Tremor> tremors=new ArrayList<>();
     float pushX, pushY, beamLength, beamCharge, beamDamage, missTime;
     boolean beamLocked;
@@ -29,7 +29,7 @@ class Arena {
     boolean frost, titan;
     boolean rapidMissiles, continuousFlame;
     static final int INTERCEPTOR=5, SCARAB=6;
-    static final int NORMAL=0, GREY_FIELD=4, SWARM=7, GOLD_FIELD=9;
+    static final int NORMAL=0, GREY_FIELD=4, SWARM=7, DIAMOND_FIELD=8, GOLD_FIELD=9;
     int encounter;
     float laserCooldown;
     final Body blade=new Body();
@@ -48,7 +48,7 @@ class Arena {
         return themes[theme];
     }
 
-    static final int CARGO=5, BOSS=6, FLAME=7;
+    static final int CARGO=6, BOSS=7, FLAME=7;
     static final String[] modules={"","CANONS LATÉRAUX","TOURELLE THERMIQUE","ONDE DE CHOC"};
     final ArrayList<Body> debris=new ArrayList<>();
     final Body pulse=new Body();
@@ -61,9 +61,9 @@ class Arena {
     Body cargo;
     final ArrayList<Body> blasts=new ArrayList<>();
 
-    static final int STAR=3, MOTOR=4, PLASMA=5, MISSILE=6, NOVA=8;
+    static final int DIAMOND=3, STAR=4, MOTOR=4, PLASMA=5, MISSILE=6, NOVA=8;
     static final int[] rewards={MOTOR,LASER,2,NOVA,PLASMA,1,MISSILE,3,0};
-    static final String[] themes={"MAGMA","CRISTAL","BASALTE"};
+    static final String[] themes={"MAGMA","CRISTAL","BASALTE","DIAMANT"};
 
     static class Body {
         float x, y, vx, vy, r, angle, spin, life, flash;
@@ -145,7 +145,8 @@ class Arena {
         rapidMissiles=sector>=6;
         continuousFlame=sector>=8;
         encounter=sector%10;
-        if(encounter!=GREY_FIELD && encounter!=SWARM && encounter!=GOLD_FIELD) encounter=NORMAL;
+        if(encounter!=GREY_FIELD && encounter!=SWARM && encounter!=DIAMOND_FIELD && encounter!=GOLD_FIELD) encounter=NORMAL;
+        if(encounter==DIAMOND_FIELD) theme=DIAMOND;
         variant=random.nextInt(hunters.length);
         squad=sector%2==0 && sector%5!=0?STAR:HUNTER;
         remaining = max(30,44-sector*2);
@@ -155,7 +156,7 @@ class Arena {
         if(encounter!=NORMAL || titan) {
             enemyDelay=-1;
             cargoDelay=-1;
-            if(!titan) remaining=encounter==GOLD_FIELD?59:encounter==GREY_FIELD?39:30;
+            if(!titan) remaining=(encounter==GOLD_FIELD || encounter==DIAMOND_FIELD)?59:encounter==GREY_FIELD?39:30;
         }
         shots.clear();
         sparks.clear();
@@ -175,6 +176,7 @@ class Arena {
         int count=enemy || sector%5==0?1:sector<4?2:3;
         if(type==STAR && sector>=4) count=sector>=8?4:3;
         if(!enemy && encounter==GREY_FIELD) count=5;
+        if(!enemy && encounter==DIAMOND_FIELD) count=1;
         int edge = random.nextInt(4);
         for(int i=0;i<count;i++) {
             Body b = new Body();
@@ -198,6 +200,7 @@ class Arena {
             if(!enemy && sector==3 && i==1) b.kind=2;
             if(!enemy && encounter==GREY_FIELD) b.kind=0;
             if(!enemy && encounter==GOLD_FIELD) b.kind=2;
+            if(!enemy && encounter==DIAMOND_FIELD) b.kind=DIAMOND;
             float speed = enemy?163:(32+min(40,sector*4))*(b.kind==1?1.55f:1);
             double direction = atan2(H/2-b.y,width/2-b.x);
             b.vx = speed*(float)cos(direction);
@@ -221,7 +224,7 @@ class Arena {
     void rock(Body b, float radius) {
         b.r = radius;
         int strength = radius>65?20:radius>35?8:4;
-        int hardness=b.kind==2?4:b.kind==1?2:1;
+        int hardness=b.kind==DIAMOND?16:b.kind==2?4:b.kind==1?2:1;
         b.hp = b.kind==STAR?14:strength*hardness;
         b.maxHp=b.hp;
         b.angle = random.nextFloat()*6.28f;
@@ -230,7 +233,7 @@ class Arena {
     }
 
     float mass(Body b) {
-        return b.r*b.r*(b.kind==1?.65f:b.kind==2?1.45f:1);
+        return b.r*b.r*(b.kind==1?.65f:b.kind==2 || b.kind==DIAMOND?1.45f:1);
     }
 
     void collide(Body a, Body b) {
@@ -847,6 +850,11 @@ class Arena {
             }
             incoming=false;
             banner=0;
+            if(encounter==DIAMOND_FIELD) {
+                power[MISSILE]=9;
+                power[NOVA]=20;
+                escort(0);
+            }
             if(encounter==SWARM) {
                 arrive(STAR);
                 arriveHunter(INTERCEPTOR);

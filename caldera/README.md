@@ -1,8 +1,10 @@
 # Caldera
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
+![Rotation du diamant](diamond.gif)
 
-[Télécharger Caldera 2.0](../downloads/caldera-v2.0.apk)
+
+[Télécharger Caldera 2.1](../downloads/caldera-v2.1.apk)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -12,7 +14,7 @@ Sur la moitié gauche, pose le pouce puis déplace-le pour appliquer une poussé
 
 Chaque secteur a un thème (magma, cristal ou basalte). Une double sonnerie annonce les arrivées par les bords. Les roches bleues sont plus rapides et enlèvent deux points de coque. Les gros astéroïdes demandent 20 impacts simples en gris, 40 en bleu et 80 en or. Les fragments gardent les mêmes rapports de résistance. Les fragments sont protégés pendant 0,58 seconde. Les étoiles arrivent en formation de trois puis quatre dans les secteurs pairs ordinaires à partir du quatrième.
 
-Tous les dix secteurs, trois rencontres spéciales reviennent. Avalanche (4) fait entrer cinq rochers gris en quinconce. Essaim (7) réunit des étoiles, un Faucon, un Scarabée et un Sismique sans aucun rocher. Ruée vers l’or (9) te donne 59 secondes pour détruire trois rochers en or et leurs fragments.
+Tous les dix secteurs, quatre rencontres spéciales reviennent. Avalanche (4) fait entrer cinq rochers gris en quinconce. Essaim (7) réunit des étoiles, un Faucon, un Scarabée et un Sismique sans aucun rocher. Diamant (8) te donne 59 secondes pour briser un seul cristal et ses fragments, avec NOVA pendant 20 secondes et les missiles rapides pendant 9 secondes. À taille égale, le diamant résiste quatre fois plus que l’or (320, 128 puis 64 points de vie). Ruée vers l’or (9) te donne 59 secondes pour détruire trois rochers en or et leurs fragments.
 
 Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2, 3 et 4. Les deux canons latéraux tirent en même temps que le canon principal. À partir du secteur 3, une tourelle lance-flammes rétractable vise la cible la plus proche à portée sur 360° et tire par courtes rafales. Dès le secteur 8, elle tire en continu tant qu’une cible est à portée. Dès le secteur 4, toutes les 4,2 secondes, les émetteurs envoient une onde qui inflige cinq dégâts et repousse les rochers. Les plus gros astéroïdes subissent un seul dégât et 5 % de la poussée habituelle. Ils conservent leur rotation.
 
@@ -57,3 +59,5 @@ Les fichiers Ogg sont inclus. Pour régénérer la musique et les effets, exécu
 Les rotations des maillages texturés sont précalculées avec `rocks.py` (ModernGL, EGL, NumPy, Pillow et SciPy). Chaque planche contient 64 vues. Les annonces anglaises ont été synthétisées avec Piper et la [voix Lessac medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). Pour les régénérer, lancer `python voices.py chemin/en_US-lessac-medium.onnx` avec le fichier de configuration du modèle à côté du fichier ONNX.
 
 Pour recréer Seismic (176 BPM), lancer `python seismic.py` avec NumPy, SciPy et FFmpeg. Pour recréer Éclipse, lancer `python eclipse.py` avec pyFluidSynth, la banque TimGM6mb, NumPy, SciPy et FFmpeg. Pour les animations de feu, lancer `python fire.py` avec Pillow, NumPy et SciPy.
+
+Pour recalculer le diamant, lancer `python diamond.py` depuis ce dossier avec Pillow et g++ (C++17, OpenMP). Le moteur de rendu de `diamond.cpp` trace les rayons dans un octaèdre tronqué, avec réfraction par canal, réflexions internes, absorption et reflets du ciel du jeu. Les 64 vues de `assets/rock3.webp` gardent une transparence partielle. Le téléphone superpose ces images au décor sans recalculer les rayons.

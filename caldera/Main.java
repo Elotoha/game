@@ -134,11 +134,12 @@ public class Main extends Activity {
     class Flight extends View {
         final int blue=0xff68ebff, gold=0xffffb85d, white=0xfff3f9ff;
         final int[] colors={0xffff763c,blue,gold,0xff85ffc1,0xffab9bff,0xffff827a,0xffa6ff79,0xffff597e,0xffffda63};
+        final int[] sparkColors={colors[0],blue,gold,0xffcdfaff,colors[3],colors[4],colors[5],colors[6],colors[7]};
         final String[] symbols={"III","»","◈","+","M","P","▲","L","★"};
         final Paint brush = new Paint(7);
         final RectF rect = new RectF();
         final Bitmap sky, atlas;
-        final Bitmap[] models=new Bitmap[3];
+        final Bitmap[] models=new Bitmap[4];
         final Rect frame=new Rect();
         final Bitmap fleet,armada,titanAtlas,novaSprite;
         final Rect[] titanTiles={new Rect(0,0,624,520),new Rect(630,0,1254,520),
@@ -152,10 +153,12 @@ public class Main extends Activity {
             new ColorMatrixColorFilter(new float[]{
                 .15f,.14f,.07f,0,0, .25f,.54f,.24f,0,8, .45f,.86f,.5f,0,34, 0,0,0,1,0}),
             new ColorMatrixColorFilter(new float[]{
-                .55f,.81f,.32f,0,26, .34f,.58f,.21f,0,8, .08f,.18f,.04f,0,0, 0,0,0,1,0})
+                .55f,.81f,.32f,0,26, .34f,.58f,.21f,0,8, .08f,.18f,.04f,0,0, 0,0,0,1,0}),
+            null // Diamond facets already contain their spectral colour.
         };
         final ColorFilter crystal=new ColorMatrixColorFilter(new float[]{
             .54f,.36f,.25f,0,0, .28f,.47f,.23f,0,0, .26f,.39f,.39f,0,0, 0,0,0,1,0});
+        final ColorFilter diamondHit=new LightingColorFilter(0xffffff,0x324952);
         final ColorFilter hit=new LightingColorFilter(0xffffff,0x765034);
         final Rect shipTile=new Rect(627,627,1254,1254);
         final Typeface face = Typeface.create("sans-serif-black",Typeface.ITALIC);
@@ -208,7 +211,7 @@ public class Main extends Activity {
             try(java.io.InputStream stream=getAssets().open("blast.webp")) {
                 fire=BitmapFactory.decodeStream(stream);
             }
-            for(int i=0;i<3;i++) {
+            for(int i=0;i<models.length;i++) {
                 try(java.io.InputStream input=getAssets().open("rock"+i+".webp")) {
                     models[i]=BitmapFactory.decodeStream(input);
                 }
@@ -357,7 +360,7 @@ public class Main extends Activity {
             rect.set(x-r,y-r,x+r,y+r);
             brush.setColor(white);
             ColorFilter material=kind==0?crystal:tint[kind];
-            brush.setColorFilter(flash?hit:material);
+            brush.setColorFilter(flash?(kind==DIAMOND?diamondHit:hit):material);
             c.drawBitmap(models[model],frame,rect,brush);
             brush.setColorFilter(null);
         }
@@ -455,7 +458,7 @@ public class Main extends Activity {
             }
             float r=ship?35:b.r;
             // Adjust for the transparent border of each pre-rendered mesh.
-            if(!ship && b.kind<STAR && b.r>65) r*=game.theme==1?1.01f:1.18f;
+            if(!ship && b.kind<STAR && b.r>65) r*=game.theme==DIAMOND?1.06f:game.theme==1?1.01f:1.18f;
             float x=(b.x+w)%w, y=(b.y+H)%H;
             float ox=x<r?w:x>w-r?-w:0, oy=y<r?H:y>H-r?-H:0;
             if(b.entering) {
@@ -820,7 +823,7 @@ public class Main extends Activity {
                 c.restore();
             }
             for(Body p:game.sparks) {
-                brush.setColor(colors[p.kind]);
+                brush.setColor(sparkColors[p.kind]);
                 brush.setAlpha(min(255,(int)(p.life*520)));
                 brush.setStrokeWidth(p.r);
                 c.drawLine(p.x,p.y,p.x-p.vx*.028f,p.y-p.vy*.028f,brush);
@@ -908,6 +911,8 @@ public class Main extends Activity {
                     label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
                 if(game.incoming && game.sector==6)
                     label(c,"+  MISSILES RAPIDES",w/2,198,18,gold,false);
+                if(game.incoming && game.encounter==DIAMOND_FIELD)
+                    label(c,"NOVA   +   MISSILES II",w/2,226,18,blue,false);
                 if(game.incoming && game.sector==8)
                     label(c,"+  FLAMMES CONTINUES",w/2,198,18,gold,false);
             }
