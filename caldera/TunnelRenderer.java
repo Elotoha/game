@@ -22,74 +22,22 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         combat.capture(g,t,sx,sy,px,py);
         inCombat=true;
     }
-    private int program,buffer,pose,rotation,cue,eye,time,travel,projection;
+    private int program,buffer,pose,rotation,cue,eye,time,travel,projection,occluder;
     private final float[] camera={
-        1,0,0,0, 0,-1.6f,0,0, 0,.21f,1.008f,1, 0,0,-.12f,0
+        1,0,0,0, 0,-TunnelFrame.FOCAL,0,0, 0,TunnelFrame.HORIZON,1.008f,1, 0,0,-.12f,0
     };
-    private static final class Frame {
-        final float[] commands=new float[64*9];
-        int end;
-        float t,journey,x,y;
-        void add(int type,float x,float y,float z,float scale,float pitch,float yaw,float roll,float cue) {
-            commands[end++]=type;
-            commands[end++]=x;commands[end++]=y;commands[end++]=z;commands[end++]=scale;
-            commands[end++]=pitch;commands[end++]=yaw;commands[end++]=roll;commands[end++]=cue;
-        }
-    }
-    private final Frame pending=new Frame(),frame=new Frame();
+    private final TunnelFrame pending=new TunnelFrame(),frame=new TunnelFrame();
     TunnelRenderer(AssetManager assets) { this.assets=assets; }
 
-    // Only copy per-instance parameters, never mutable game objects.
     synchronized void submit(Arena.Passage p) {
         inCombat=false;
-        Frame f=pending;
-        f.end=0;
-        f.x=p.x;f.y=p.y;f.journey=p.travel;f.t=p.time;
-        Arena.Body next=null;
-        for(int i=0;i<p.gates.size();i++) {
-            Arena.Body o=p.gates.get(i);
-            if(o.kind==0 && o.life>0) { next=o;break; }
-        }
-        for(int i=p.gates.size()-1;i>=0;i--) {
-            Arena.Body o=p.gates.get(i);
-            if(o.life>11 || o.life<-.66f) continue;
-            boolean aligned=Arena.Passage.aligned(o,p.x,p.y);
-            if(o.kind==0) {
-                f.add(GATE,o.x,o.y,o.life,o.r,0,0,p.time*.59f,
-                    o==next?(aligned?2:1):o.life<=0 && p.success>0?2:0);
-            } else {
-                f.add(ROCK,o.x,o.y,o.life,o.r,p.time*1.6f,o.angle+p.time,.5f,aligned?1:0);
-            }
-        }
-        if(next!=null) {
-            float z=max(.25f,next.life);
-            f.add(AIM,p.x,p.y,z-.05f,(1.6f+z)*.034f,0,0,0,
-                Arena.Passage.aligned(next,p.x,p.y)?2:1);
-        }
-        for(int i=0;i<p.bolts.size();i++) {
-            Arena.Body b=p.bolts.get(i);
-            f.add(BOLT,b.x,b.y,b.life,1,0,0,0,0);
-        }
-        if(p.flash>0) {
-            float age=1-p.flash/.32f;
-            for(int i=0;i<24;i++) {
-                float a=i*2.4f, r=age*(.28f+.087f*(i%6));
-                f.add(SPARK,p.hitX+r*(float)cos(a),p.hitY+r*(float)sin(a),
-                    p.hitZ+r*(float)sin(7*a),.14f*(1-age),a,age*9,-a,0);
-            }
-        }
-        f.add(SHIP,p.x,p.y,0,1,.20f-.13f*p.vy,-.09f*p.vx,.34f*p.vx,0);
+        pending.capture(p);
     }
 
     private synchronized boolean snapshot() {
-        if(inCombat) {
-            scene.copy(combat);
-            return true;
-        }
-        frame.end=pending.end;
-        frame.x=pending.x;frame.y=pending.y;frame.t=pending.t;frame.journey=pending.journey;
-        System.arraycopy(pending.commands,0,frame.commands,0,frame.end);
-        return false;
+        if(inCombat) scene.copy(combat);
+        else frame.copy(pending);
+        return inCombat;
     }
 
     private int shader(int type,String name) {
@@ -127,6 +75,7 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         rotation=glGetUniformLocation(program,"rotation");
         cue=glGetUniformLocation(program,"cue");
         eye=glGetUniformLocation(program,"eye");
+        occluder=glGetUniformLocation(program,"occluder");
         time=glGetUniformLocation(program,"time");
         travel=glGetUniformLocation(program,"travel");
         projection=glGetUniformLocation(program,"projection");
@@ -152,7 +101,7 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         this.height=height;
         glUseProgram(program);
         glViewport(0,0,width,height);
-        camera[0]=1.60f*height/max(1,width);
+        camera[0]=TunnelFrame.FOCAL*height/max(1,width);
         glUniformMatrix4fv(projection,1,false,camera,0);
     }
     @Override public void onDrawFrame(GL10 unused) {
@@ -163,17 +112,20 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         glUseProgram(program);
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
         if(frame.end==0) return;
+        glUniform4fv(occluder,1,frame.occluder,0);
         glUniform1f(time,frame.t);
         glUniform1f(travel,frame.journey);
-        glUniform3f(eye,frame.x*.48f,frame.y*.48f-.50f,-1.60f);
+        glUniform3f(eye,frame.eyeX,frame.eyeY,-TunnelFrame.DISTANCE);
         glUniform4f(pose,0,0,0,1);
         glUniform3f(rotation,0,0,0);
         glUniform1f(cue,0);
         glDrawArrays(GL_TRIANGLES,mesh.start[WALL],mesh.count[WALL]);
         glDrawArrays(GL_TRIANGLES,mesh.start[IRIS],mesh.count[IRIS]);
         float[] d=frame.commands;
-        for(int j=0;j<frame.end;j+=9) {
+        for(int j=0;j<frame.end;j+=TunnelFrame.STEP) {
             int m=(int)d[j];
+            // Keep the hull readable as passed gates sweep behind the camera.
+            if(m==SHIP) glClear(GL_DEPTH_BUFFER_BIT);
             glUniform4f(pose,d[j+1],d[j+2],d[j+3],d[j+4]);
             glUniform3f(rotation,d[j+5],d[j+6],d[j+7]);
             glUniform1f(cue,d[j+8]);

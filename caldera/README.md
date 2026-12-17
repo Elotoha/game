@@ -2,9 +2,17 @@
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7 avec OpenGL ES 3.0.
 
-[**Télécharger Caldera 4.0**](../downloads/caldera-v4.0.apk) · [Aperçu du combat et du Kraken](kraken.mp4) · [Aperçu de l’hyperespace](hyperspace.mp4)
+[**Télécharger Caldera 4.1**](../downloads/caldera-v4.1.apk) · [Aperçu du combat et du Kraken](kraken.mp4) · [Aperçu de l’hyperespace](hyperspace.mp4)
 
 Les deux vidéos montrent le rendu OpenGL hors téléphone, sans les éléments dessinés par Android.
+
+## 4.1 · Onde temporaire et poursuite en hyperespace
+
+Ramasse la capsule violette aux cercles concentriques pour activer **ONDE** pendant 10 secondes de combat. Une voix annonce « Gravity pulse ». La première impulsion part au ramassage, les suivantes après 4,2 et 8,4 secondes. Le compteur indique le temps restant. Ramasser une autre capsule renouvelle la durée sans cumuler les émetteurs. La pause et le passage en hyperespace suspendent le décompte.
+
+Dans **Course 3D**, la caméra suit le vaisseau de près en bas de l’écran. Le viseur et le prochain anneau passent au vert quand tu es aligné. Le radar en haut à droite montre ta position en blanc, le prochain anneau en doré ou en vert et le rocher proche en rouge. Le bord du radar s’allume quand tu longes la paroi.
+
+Les rochers du tunnel utilisent trois maillages irréguliers avec des cratères, une rotation sur trois axes et un éclairage qui change avec leur position. Une ombre mobile sur les parois et les renforts du tunnel aide à estimer la distance.
 
 ## 4.0 · Kraken et combat en 3D
 
@@ -30,7 +38,7 @@ Chaque secteur a un thème (magma, cristal ou basalte). Une double sonnerie anno
 
 Tous les dix secteurs, quatre rencontres spéciales reviennent. Avalanche (4) fait entrer cinq rochers gris en quinconce. Essaim (7) réunit des étoiles, un Faucon, un Scarabée et un Sismique sans aucun rocher. Diamant (8) te donne 59 secondes pour briser un seul cristal et ses fragments, avec NOVA pendant 20 secondes, les missiles rapides et le plasma pendant 9 secondes. À taille égale, le diamant résiste quatre fois plus que l’or (320, 128 puis 64 points de vie). Ruée vers l’or (9) te donne 59 secondes pour détruire trois rochers en or et leurs fragments.
 
-Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2, 3 et 4. Les deux canons latéraux tirent en même temps que le canon principal. À partir du secteur 3, une tourelle lance-flammes rétractable vise la cible la plus proche à portée sur 360° et tire par courtes rafales. Dès le secteur 8, elle tire en continu tant qu’une cible est à portée. Dès le secteur 4, toutes les 4,2 secondes, les émetteurs envoient une onde qui inflige cinq dégâts et repousse les rochers. Les plus gros astéroïdes subissent un seul dégât et 5 % de la poussée habituelle. Ils conservent leur rotation.
+Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2 et 3. Les deux canons latéraux tirent en même temps que le canon principal. À partir du secteur 3, une tourelle lance-flammes rétractable vise la cible la plus proche à portée sur 360° et tire par courtes rafales. Dès le secteur 8, elle tire en continu tant qu’une cible est à portée.
 
 Un boss apparaît tous les cinq secteurs. Aux secteurs ordinaires de boss, le Colosse alterne avec Glacier, qui émet une onde avant sa charge. À partir du secteur 10, un traqueur peut le rejoindre. Le couloir rouge annonce sa charge. Écarte-toi latéralement pour éviter de perdre deux points de coque. Sa destruction rapporte 5 000 points et répare un point de coque.
 
@@ -56,6 +64,7 @@ Approche-toi des capsules pour les attirer. Les effets peuvent se cumuler.
 - L active le laser pendant 9 secondes. Maintiens le rayon sur la même cible pour augmenter sa puissance. Si tu perds la cible, maintiens le tir et retrouve-la dans les deux secondes pour conserver la charge. Le cercle doré indique le délai restant. Si tu gardes le bouton enfoncé, le laser repart une demi-seconde après son extinction. Laser et plasma se remplacent mutuellement.
 - P lance des boules de plasma à courte portée pendant 9 secondes.
 - ▲ arme les missiles guidés pendant 9 secondes. Maintiens le tir pour les lancer. Relâcher coupe les prochains départs, les missiles déjà en vol continuent à poursuivre leur cible. Dès le secteur 6, la cadence augmente.
+- ◎ déclenche les ondes gravitationnelles pendant 10 secondes. Les gros astéroïdes subissent un seul dégât par onde et 5 % de la poussée habituelle. Ils conservent leur rotation.
 - ★ appelle NOVA pendant 20 secondes. Ce compagnon orbite autour du vaisseau et vise les menaces proches, même quand tu ne tires pas. Une nouvelle capsule renouvelle la durée.
 - ◈ protège la coque et endommage les roches au contact pendant 4 secondes.
 - + répare un point de coque.
@@ -86,7 +95,7 @@ Tous les cinq secteurs, le ciel change. Orée, Éclipse, Anneaux, Épaves, Horiz
 Les gris se divisent de façon irrégulière. Les bleus gagnent de la vitesse sous les impacts. L’or est plus lourd et le diamant dévie une partie du laser en deux rayons alliés. Les grosses explosions éclairent le champ de bataille. Le diamant principal et les boss déclenchent un court ralenti.
 
 ## 2.5 · Évolutions
-Reprendre un bonus offensif actif le fait progresser jusqu’au niveau III. Dès le secteur 12, laser, plasma et NOVA commencent au niveau II. Le laser charge plus vite puis se divise sur les roches. Le plasma explose et propage ses arcs. Les missiles III partent par trois. Les ondes deviennent doubles au secteur 11 et neutralisent temporairement les traqueurs et les étoiles au 16. Le feu persiste dès le 13.
+Reprendre un bonus actif de laser, plasma, missiles ou NOVA le fait progresser jusqu’au niveau III. Dès le secteur 12, laser, plasma et NOVA commencent au niveau II. Le laser charge plus vite puis se divise sur les roches. Le plasma explose et propage ses arcs. Les missiles III partent par trois. Les ondes du bonus temporaire deviennent doubles au secteur 11 et neutralisent temporairement les traqueurs et les étoiles au 16. Le feu persiste dès le 13.
 NOVA récupère des capsules, passe au double canon puis se dédouble. Avec un point de coque, le compagnon se sacrifie pour absorber un impact.
 
 ## 2.6 · Boss
@@ -101,7 +110,7 @@ Ouvre Réglages depuis l’accueil ou la pause pour ajuster les volumes de la mu
 
 ## 3.1 · Commandes et équilibrage
 
-Depuis l’accueil, touche **Course 3D** pour piloter sans modifier la campagne ni le record. Oriente le joystick de poussée dans le plan du tunnel. Relâche pour freiner. Le réticule indique où passera le centre du vaisseau dans le plan du prochain anneau. L’anneau passe du doré au vert lorsque tu es aligné. Les obstacles rouges se détruisent en maintenant le tir. L’avertissement d’impact signale les rochers sur ta trajectoire.
+Depuis l’accueil, touche **Course 3D** pour piloter sans modifier la campagne ni le record. Oriente le joystick de poussée dans le plan du tunnel. Relâche pour freiner. Le réticule indique la trajectoire du centre du vaisseau à l’approche du prochain anneau. L’anneau passe du doré au vert lorsque tu es aligné. Les obstacles rocheux se détruisent en maintenant le tir. L’avertissement d’impact signale les rochers sur ta trajectoire.
 
 Le décor, les anneaux, les obstacles, les tirs et le vaisseau sont des maillages rendus par OpenGL ES 3.0 avec une caméra de poursuite et un tampon de profondeur. Le HUD reste en surimpression Android.
 
@@ -131,11 +140,13 @@ Avec un JDK, depuis ce répertoire, exécuter dans un terminal
 
 ```sh
 out=$(mktemp -d)
-javac -d "$out" Arena.java Kraken.java Triangles.java BattleMesh.java BattleFrame.java tests/*.java
+javac -d "$out" Arena.java Kraken.java Triangles.java BattleMesh.java BattleFrame.java TunnelMesh.java TunnelFrame.java tests/*.java
 java -ea -cp "$out" fr.elotoha.caldera.DiamondTest
 java -ea -cp "$out" fr.elotoha.caldera.CampaignTest
 java -ea -cp "$out" fr.elotoha.caldera.PassageTest
 java -ea -cp "$out" fr.elotoha.caldera.JanusTest
 java -ea -cp "$out" fr.elotoha.caldera.KrakenTest
 java -ea -cp "$out" fr.elotoha.caldera.BattleTest
+java -ea -cp "$out" fr.elotoha.caldera.PulseTest
+java -ea -cp "$out" fr.elotoha.caldera.TunnelFrameTest
 ```

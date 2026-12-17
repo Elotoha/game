@@ -8,7 +8,7 @@ voice=PiperVoice.load(sys.argv[1])
 for i,phrase in enumerate(["Triple shot!", "Rapid fire!", "Shield!", "Extra life!",
                            "Engine upgrade!", "Plasma fire!", "Missiles online!", "Laser cannon!", "Nova, online!",
                            "Ten seconds remaining!", "Critical damage!", "Boss approaching!",
-                           "Sector cleared!", "Massive asteroid detected!", "Maximum firepower!"]):
+                           "Sector cleared!", "Massive asteroid detected!", "Maximum firepower!", "Gravity pulse!"]):
     if i < int(sys.argv[2] if len(sys.argv)>2 else 0): continue
     samples=np.concatenate([chunk.audio_float_array for chunk in voice.synthesize(phrase)])
     active=np.flatnonzero(abs(samples)>.012)

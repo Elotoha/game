@@ -24,7 +24,7 @@ public class Main extends Activity {
     long nextVoice;
     final java.util.ArrayDeque<Integer> announcements=new java.util.ArrayDeque<>();
     SoundPool pool;
-    int[] sounds = new int[JET+1];
+    int[] sounds = new int[PULSE_VOICE+1];
     boolean muted;
 
     protected void onCreate(Bundle state) {
@@ -36,7 +36,7 @@ public class Main extends Activity {
         pool = new SoundPool.Builder().setMaxStreams(14).setAudioAttributes(attrs).build();
         String[] clips = {"pulse","fracture","impact","alarm","voice0","voice1","voice2","voice3","voice4","voice5","voice6","voice7","voice8",
             "voice9","voice10","voice11","voice12","voice13","voice14",
-            "shale","frost","metal","prism","collapse","pass","ray","urgency","jet"};
+            "shale","frost","metal","prism","collapse","pass","ray","urgency","jet","voice15"};
         try {
             for(int i=0;i<clips.length;i++) try(AssetFileDescriptor fd=getAssets().openFd(clips[i]+".ogg")) {
                 sounds[i] = pool.load(fd,1);
@@ -219,9 +219,9 @@ public class Main extends Activity {
 
     class Flight extends View {
         final int blue=0xff68ebff, gold=0xffffb85d, white=0xfff3f9ff;
-        final int[] colors={0xffff763c,blue,gold,0xff85ffc1,0xffab9bff,0xffff827a,0xffa6ff79,0xffff597e,0xffffda63};
+        final int[] colors={0xffff763c,blue,gold,0xff85ffc1,0xffab9bff,0xffff827a,0xffa6ff79,0xffff597e,0xffffda63,0xffcb98ff};
         final int[] sparkColors={colors[0],blue,gold,0xffcdfaff,colors[3],colors[4],colors[5],colors[6],colors[7],0xffff5522};
-        final String[] symbols={"III","»","◈","+","M","P","▲","L","★"};
+        final String[] symbols={"III","»","◈","+","M","P","▲","L","★","◎"};
         final Paint brush = new Paint(7);
         final RectF rect = new RectF();
         final Bitmap sky, atlas;
@@ -272,7 +272,7 @@ public class Main extends Activity {
             }
             void sound(int id,float x,float pitch) {
                 if(muted) return;
-                if(id>=VOICE && id<STONE) {
+                if((id>=VOICE && id<STONE) || id==PULSE_VOICE) {
                     if(announcements.size()>2) announcements.removeFirst();
                     announcements.add(id);
                     return;
@@ -914,7 +914,14 @@ public class Main extends Activity {
             ring(c,0,0,20,color,1.5f);
             arcs(c,25,color,85*time,3,78);
             arcs(c,23,white,-110*time,3,11);
-            label(c,symbols[p.kind],0,7,20,color,true);
+            if(p.kind==PULSE) {
+                for(int i=0;i<3;i++) {
+                    float age=(time+i/3f)%1;
+                    ring(c,0,0,2+14*age,Color.argb((int)(255*(1-age)),205,148,255),2);
+                }
+                brush.setColor(white);
+                c.drawCircle(0,0,3,brush);
+            } else label(c,symbols[p.kind],0,7,20,color,true);
             c.rotate(time*92);
             for(int i=0;i<3;i++) {
                 c.rotate(120);
@@ -1021,7 +1028,7 @@ public class Main extends Activity {
         }
 
         void modules(Canvas c,float x,float y,float angle) {
-            if(game.weapons<2) return;
+            if(game.weapons<2 && game.power[PULSE]<=0) return;
             c.save();
             c.translate(x,y);
             if(game.burstLeft>0) {
@@ -1036,7 +1043,7 @@ public class Main extends Activity {
                 c.drawRect(5+16*slide,-4,9+16*slide,4,brush);
                 c.restore();
             }
-            if(game.weapons>=3) {
+            if(game.power[PULSE]>0) {
                 c.rotate((float)toDegrees(angle)+90);
                 for(int side=-1;side<=1;side+=2) {
                     float px=side*26;
@@ -1044,7 +1051,7 @@ public class Main extends Activity {
                     c.drawCircle(px,16,6,brush);
                     ring(c,px,16,5,0xffac9dff,1.5f);
                     brush.setColor(white);
-                    c.drawCircle(px,16,1+2*(1-game.pulseDelay/4.2f),brush);
+                    c.drawCircle(px,16,1+2*(1-game.pulseDelay/PULSE_PERIOD),brush);
                 }
             }
             c.restore();
@@ -1303,7 +1310,7 @@ public class Main extends Activity {
                 String title=game.sectorTitle();
                 label(c,game.incoming?"SECTEUR  "+game.sector+"   /   "+title:game.squad==STAR?"ALERTE   /   ÉTOILES":"ALERTE   /   TRAQUEUR",
                     w/2,163,28,game.incoming?white:colors[0],true);
-                if(game.incoming && game.sector>=2 && game.sector<=4)
+                if(game.incoming && game.sector>=2 && game.sector<=3)
                     label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
                 if(game.incoming && game.kraken)
                     label(c,"BRISE LE BOUCLIER BLEU ET VISE LE CŒUR",w/2,203,17,blue,false);
@@ -1425,6 +1432,43 @@ public class Main extends Activity {
             }
         }
 
+        // A cross-section in flight coordinates stays readable during banking.
+        boolean flightRadar(Canvas c,Passage p) {
+            Body gate=null,rock=null;
+            for(int i=0;i<p.gates.size();i++) {
+                Body o=p.gates.get(i);
+                if(o.life<=0) continue;
+                if(o.kind==0 && gate==null) gate=o;
+                if(o.kind==1 && rock==null && o.life<=3) rock=o;
+                if(gate!=null && (rock!=null || o.life>3)) break;
+            }
+            boolean danger=rock!=null && Passage.aligned(rock,p.x,p.y);
+            float r=47;
+            c.save();
+            c.translate(w-168,w>=780?64:144);
+            brush.setColor(0xe5020f21);
+            c.drawCircle(0,0,r+3,brush);
+            ring(c,0,0,r,hypot(p.x,p.y)>.75?colors[0]:0x99a5c9e8,2);
+            brush.setColor(0x4568ebff);
+            brush.setStrokeWidth(1);
+            c.drawLine(-r,0,r,0,brush);
+            c.drawLine(0,-r,0,r,brush);
+            if(rock!=null) {
+                brush.setColor(danger?0xffff5336:0x9fef593d);
+                c.drawCircle(r*rock.x,r*rock.y,r*rock.r,brush);
+            }
+            if(gate!=null) ring(c,r*gate.x,r*gate.y,r*gate.r,
+                Passage.aligned(gate,p.x,p.y)?0xff58ffac:gold,2.4f);
+            c.translate(r*p.x,r*p.y);
+            brush.setColor(0xff001426);
+            c.drawCircle(0,0,6,brush);
+            brush.setColor(white);
+            c.drawCircle(0,0,3.8f,brush);
+            ring(c,0,0,5.6f,blue,1.3f);
+            c.restore();
+            return danger;
+        }
+
         void tunnelHud(Canvas c) {
             Passage p=game.warp;
             float t=p.time;
@@ -1444,17 +1488,13 @@ public class Main extends Activity {
                 brush.setColor(i>=p.energy?0x6655788b:p.energy<=2?colors[0]:blue);
                 c.drawRoundRect(34+32*i,51,60+32*i,61,3,3,brush);
             }
-            boolean danger=false;
-            for(Body o:p.gates) {
-                if(o.life>3) break;
-                if(o.life>0 && o.kind==1 && Passage.aligned(o,p.x,p.y)) danger=true;
-            }
+            boolean danger=flightRadar(c,p);
             String hint=danger?"IMPACT   /   TIRE OU DÉVIE":t<3.2f?"VISE LE CENTRE   •   VERT = ALIGNÉ":
                 t<5.4f?"MAINTIENS LE TIR POUR BRISER LES ROCHERS":p.success>0 && p.chain>1?"SÉRIE   ×"+p.chain:null;
             if(hint!=null) {
                 brush.setColor(0xd4051225);
-                c.drawRoundRect(w/2-201,523,w/2+201,567,12,12,brush);
-                label(c,hint,w/2,551,16,danger?0xffff8862:white,true);
+                c.drawRoundRect(w/2-201,546,w/2+201,589,12,12,brush);
+                label(c,hint,w/2,574,16,danger?0xffff8862:white,true);
             }
             for(int i=0;i<2;i++) if(fingers[i]>=0) {
                 ring(c,cx[i],cy[i],stickSize,0x7585dfff,2);

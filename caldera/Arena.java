@@ -8,8 +8,8 @@ class Arena {
     static final float H = 600;
     static final int FIRE = 0, BREAK = 1, HIT = 2, ALARM = 3, VOICE = 4;
     static final int TEN=13, CRITICAL=14, WARNING=15, CLEAR=16, MASSIVE=17, MAXIMUM=18;
-    static final int STONE=19, COLLAPSE=23, PASS=24, RAY=25, URGENCY=26, JET=27;
-    static final String[] names = {"TRIDENT", "SURCHARGE", "BOUCLIER", "RÉPARATION", "MOTEUR", "PLASMA", "MISSILES", "LASER", "NOVA"};
+    static final int STONE=19, COLLAPSE=23, PASS=24, RAY=25, URGENCY=26, JET=27, PULSE_VOICE=28;
+    static final String[] names = {"TRIDENT", "SURCHARGE", "BOUCLIER", "RÉPARATION", "MOTEUR", "PLASMA", "MISSILES", "LASER", "NOVA", "ONDE"};
     final Random random = new Random();
     final ArrayList<Body> rocks = new ArrayList<>(), shots = new ArrayList<>(),
         sparks = new ArrayList<>(), items = new ArrayList<>();
@@ -18,13 +18,13 @@ class Arena {
     final int[] upgrades=new int[names.length];
     float echo, portal;
     int tier(int kind) {
-        if(kind<PLASMA) return 1;
+        if(kind<PLASMA || kind==PULSE) return 1;
         int base=kind==MISSILE && rapidMissiles?2:sector>=12?2:1;
         return min(3,max(base,upgrades[kind]));
     }
 
     void upgrade(int kind) {
-        if(kind<PLASMA) return;
+        if(kind<PLASMA || kind==PULSE) return;
         upgrades[kind]=power[kind]>0?min(3,tier(kind)+1):0;
         if(tier(kind)==3) sound(MAXIMUM,width/2,1);
     }
@@ -81,7 +81,7 @@ class Arena {
     }
 
     static final int CARGO=6, BOSS=7, FLAME=7;
-    static final String[] modules={"","CANONS LATÉRAUX","TOURELLE THERMIQUE","ONDE DE CHOC"};
+    static final String[] modules={"","CANONS LATÉRAUX","TOURELLE THERMIQUE"};
     final ArrayList<Body> debris=new ArrayList<>();
     final Body pulse=new Body();
     Body boss, wreck;
@@ -96,8 +96,9 @@ class Arena {
     Body cargo;
     final ArrayList<Body> blasts=new ArrayList<>();
 
-    static final int DIAMOND=3, STAR=4, MOTOR=4, PLASMA=5, MISSILE=6, NOVA=8, PRISM=9;
-    static final int[] rewards={MOTOR,LASER,2,NOVA,PLASMA,1,MISSILE,3,0};
+    static final int DIAMOND=3, STAR=4, MOTOR=4, PLASMA=5, MISSILE=6, NOVA=8, PULSE=9, PRISM=10;
+    static final float PULSE_DURATION=10, PULSE_PERIOD=4.2f;
+    static final int[] rewards={MOTOR,LASER,2,NOVA,PLASMA,PULSE,1,MISSILE,3,0};
     static final String[] themes={"MAGMA","CRISTAL","BASALTE","DIAMANT"};
 
     static class Body {
@@ -432,12 +433,11 @@ class Arena {
 
     void wave() {
         sector++;
-        weapons=min(3,sector-1);
+        weapons=min(2,sector-1);
         boss=null;
         phase=1;
         ramTime=flameDelay=burstLeft=pulse.r=0;
         echo=0;
-        pulseDelay=3.5f;
         theme = (sector-1)%3;
         banner = 1.65f;
         cargo=null;
@@ -1365,7 +1365,10 @@ class Arena {
 
     void automaticWeapons(float dt) {
         if(weapons>=2) flameTurret(dt);
-        if(weapons<3) return;
+        if(power[PULSE]<=0) {
+            pulse.r=echo=pulseDelay=0;
+            return;
+        }
         pulseDelay-=dt;
         if(echo>0 && (echo-=dt)<=0) {
             pulse.r=1;
@@ -1373,7 +1376,7 @@ class Arena {
             sound(BREAK,ship.x,1.67f);
         }
         if(pulseDelay<=0) {
-            pulseDelay=4.2f;
+            pulseDelay=PULSE_PERIOD;
             if(sector>=11) echo=.57f;
             pulse.x=ship.x;
             pulse.y=ship.y;
@@ -1583,9 +1586,12 @@ class Arena {
                 if(p.kind==PLASMA) power[LASER]=0;
                 upgrade(p.kind);
                 if(p.kind==NOVA) escort(0);
-                power[p.kind] = p.kind==NOVA?20:p.kind==3?1.6f:p.kind==2?4:9;
+                if(p.kind==PULSE) {
+                    if(power[PULSE]<=0) pulseDelay=0;
+                    power[PULSE]=PULSE_DURATION;
+                } else power[p.kind] = p.kind==NOVA?20:p.kind==3?1.6f:p.kind==2?4:9;
                 if(p.kind==3) hull = min(5,hull+1);
-                sound(VOICE+p.kind,width/2,1);
+                sound(p.kind==PULSE?PULSE_VOICE:VOICE+p.kind,width/2,1);
                 burst(p,24,1);
                 items.remove(i);
             } else if(p.life<=0) items.remove(i);

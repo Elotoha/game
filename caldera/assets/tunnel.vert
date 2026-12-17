@@ -29,5 +29,10 @@ void main() {
     // Curved conduit with a straight approach at the flight plane.
     float z=max(point.z,0.);
     point.xy+=vec2(.52*sin(.67*time+z*.44),.36*cos(.84*time+.31*z))*smoothstep(1.,9.,z);
+    // Flare the conduit just behind the flight plane, keeping the chase
+    // camera inside the wall even at the upper limit of the joystick.
+    if(kind==2 || kind==8) point.xy*=1.+.54*smoothstep(.0,.97,-point.z);
     gl_Position=projection*vec4(point-eye,1.);
+    // Separate the dark reticle outline from its fill on 16-bit depth buffers.
+    if(kind==9) gl_Position.z+=.00025*gl_Position.w;
 }
