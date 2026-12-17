@@ -43,6 +43,8 @@ class Arena {
     boolean beamLocked;
     Body beamTarget;
     int squad;
+    final Kraken hydra=new Kraken();
+    boolean kraken, duel, duelDone;
     boolean frost, titan, janus, broadsides;
     float launchDelay;
     static final int WARHEAD=9;
@@ -57,7 +59,7 @@ class Arena {
     int platesLost;
     static final int[] salvage={Arena.MISSILE,2,3,Arena.LASER};
     String bossName() {
-        return janus?"JANUS":titan?"TITAN":frost?"GLACIER":"COLOSSE";
+        return kraken?"KRAKEN":janus?"JANUS":titan?"TITAN":frost?"GLACIER":"COLOSSE";
     }
 
     String sectorTitle() {
@@ -102,7 +104,7 @@ class Arena {
         float x, y, vx, vy, r, angle, spin, life, flash;
         int kind, hp, maxHp, lastWave, texture;
         float protection, rage, burn, stun;
-        boolean entering, guided, janusHull;
+        boolean entering, guided, krakenHull, janusHull;
         Body parent, drone;
         float chargeTime, chargeAngle, timer;
         int variant;
@@ -143,7 +145,7 @@ class Arena {
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
         engine=min(3,(level-1)/2);
-        practice=warp.active=launch=false;
+        duelDone=duel=practice=warp.active=launch=false;
         exitTitle=recap=0;
         wreck=null;
         collapse=detached=0;
@@ -329,6 +331,11 @@ class Arena {
         }
     }
 
+    void startDuel() {
+        start(25);
+        duel=true;
+    }
+
     void finishSector() {
         completed=sector;
         launch=sector%5==0;
@@ -337,7 +344,7 @@ class Arena {
         cleanBonus=hits==0?5000:0;
         grade=remaining<=0 && encounter!=SURVIVE?1:hits>1?2:hits==1?3:peak>=4?5:4;
         score+=timeBonus+cleanBonus;
-        award(completed,grade);
+        if(!duel) award(completed,grade);
         recap=2.65f;
         sound(CLEAR,width/2,1);
         wave();
@@ -439,7 +446,8 @@ class Arena {
         tremors.clear();
         titan=sector%15==0;
         janus=sector%30==20;
-        frost=!titan && !janus && sector%10==0;
+        kraken=sector%30==25;
+        frost=!titan && !janus && !kraken && sector%10==0;
         launchDelay=1.65f;
         broadsides=false;
         bladeTime=0;
@@ -460,11 +468,11 @@ class Arena {
         remaining = max(30,44-sector*2);
         incoming = true;
         enemyDelay=sector>=2 && sector!=5?6:-1;
-        if(sector%5==0) remaining=titan || janus?59:48;
-        if(encounter!=NORMAL || titan || janus) {
+        if(sector%5==0) remaining=titan || janus || kraken?59:48;
+        if(encounter!=NORMAL || titan || janus || kraken) {
             enemyDelay=-1;
             cargoDelay=-1;
-            if(!titan && !janus) remaining=(encounter==GOLD_FIELD || encounter==DIAMOND_FIELD)?59:encounter==GREY_FIELD?39:30;
+            if(!titan && !janus && !kraken) remaining=(encounter==GOLD_FIELD || encounter==DIAMOND_FIELD)?59:encounter==GREY_FIELD?39:30;
         }
         shots.clear();
         sparks.clear();
@@ -492,6 +500,7 @@ class Arena {
             Body b = new Body();
             float radius = type==BOSS?136:type==HUNTER?51:enemy?34:99-random.nextFloat()*3;
             if(type==BOSS && titan) radius=178;
+            if(type==BOSS && kraken) radius=80;
             if(type==BOSS && janus) radius=145;
             float offset = .25f+random.nextFloat()*.5f;
             int side = (edge+i)%4;
@@ -520,9 +529,14 @@ class Arena {
             rock(b,radius);
             if(type==BOSS) {
                 boss=b;
-                bossHealth=janus?480:titan?570:385+min(220,sector*6);
+                bossHealth=kraken?300:janus?480:titan?570:385+min(220,sector*6);
                 b.hp=b.maxHp=bossHealth;
-                if(janus) {
+                if(kraken) {
+                    b.krakenHull=true;
+                    b.angle=(float)direction;
+                    b.spin=0;
+                    hydra.reset(this);
+                } else if(janus) {
                     b.janusHull=true;
                     b.angle=(float)(direction+PI/2);
                     b.spin=0;
@@ -683,8 +697,12 @@ class Arena {
                 chip.vx=(float)cos(angle)*speed;
                 chip.vy=(float)sin(angle)*speed;
                 chip.r=5+random.nextFloat()*8;
-                chip.angle=(float)angle;
-                chip.spin=8+random.nextFloat()*9;
+                if(i<8) {
+                    chip.variant=i+1;
+                    chip.r=b.r;
+                }
+                chip.angle=i<8?b.angle:(float)angle;
+                chip.spin=(i<8?1.5f:8)+random.nextFloat()*(i<8?2:9);
                 chip.life=.35f+random.nextFloat()*.34f;
                 debris.add(chip);
             }
@@ -760,6 +778,11 @@ class Arena {
             child.protection = .58f;
             rock(child,b.r*(b.kind==0?.48f+random.nextFloat()*.13f:.54f));
         }
+    }
+
+    int shotDamage(Body s) {
+        if(s.kind==NOVA && tier(NOVA)==1) return 2;
+        return s.kind==MISSILE?3:s.kind==PLASMA?2:s.kind==PRISM?4:1;
     }
 
     void shoot(float angle,float lateral) {
@@ -859,6 +882,7 @@ class Arena {
             Body target=null;
             float best=225;
             for(Body b:rocks) {
+                if(b==boss && kraken && hydra.guard!=null) continue;
                 if(b==from || b==previous || b.hp<=0 || b.protection>0 || b.entering) continue;
                 float gap=(float)hypot(from.x-b.x,from.y-b.y);
                 if(gap<best) { best=gap; target=b; }
@@ -992,6 +1016,20 @@ class Arena {
                 closest=b;
             }
         }
+        if(kraken && boss!=null) {
+            for(Kraken.Arm a:hydra.arms) if(a.hp>0) for(Body p:a.joints) {
+                float x=p.x-ship.x,y=p.y-ship.y;
+                // The beam ends at the screen edge. Test visible wrapped joints too.
+                if(!p.entering) {
+                    x=(p.x+width)%width-ship.x;
+                    y=(p.y+H)%H-ship.y;
+                }
+                float along=x*dx+y*dy,cross=x*dy-y*dx;
+                if(along<=0 || abs(cross)>p.r) continue;
+                float contact=max(32,along-(float)sqrt(max(0,p.r*p.r-cross*cross)));
+                if(contact<length) {length=contact;closest=a;}
+            }
+        }
         beamLength=length;
         if(closest==null || (beamTarget!=null && closest!=beamTarget)) {
             // Reserve the accumulated charge for the original target only.
@@ -1020,6 +1058,12 @@ class Arena {
         }
         beamDamage+=dt*(2+55*beamCharge*beamCharge);
         if(beamDamage>=1) {
+            if(closest instanceof Kraken.Arm) {
+                int damage=(int)beamDamage;
+                beamDamage-=damage;
+                hydra.damage(this,(Kraken.Arm)closest,damage);
+                return;
+            }
             if(tier(LASER)==3 && closest.timer<=0 && closest.kind<STAR) {arc(closest,2,2);closest.timer=.24f;}
             boolean core=closest==boss && phase==3 &&
                 abs((closest.x-ship.x)*dy-(closest.y-ship.y)*dx)<36;
@@ -1213,6 +1257,12 @@ class Arena {
 
     void ram(float dt) {
         int stage=boss.hp<=bossHealth*.35f?3:boss.hp<=bossHealth*.70f?2:1;
+        if(kraken) {
+            if(stage>phase) sound(ALARM,boss.x,1.2f);
+            phase=stage;
+            hydra.step(this,dt);
+            return;
+        }
         if(stage>phase) {
             phase=stage;
             detached=1.1f;
@@ -1336,6 +1386,7 @@ class Arena {
         for(int i=rocks.size()-1;i>=0;i--) {
             Body b=rocks.get(i);
             float d=distance(b,pulse);
+            if(b==boss && kraken && hydra.guard!=null) continue;
             if(b.lastWave==waveId || b.protection>0 || d>pulse.r+b.r*.75f) continue;
             b.lastWave=waveId;
             if(sector>=16 && (b.kind==HUNTER || b.kind==STAR)) b.stun=.45f;
@@ -1379,7 +1430,7 @@ class Arena {
 
     void update(float dt) {
         if(warp.active) {travel(dt);return;}
-        if(practice) return;
+        if(practice || duelDone) return;
         exitTitle-=dt;
         effects(dt);
         prismTime-=dt;
@@ -1391,6 +1442,7 @@ class Arena {
             shake=max(0,shake-26*dt);
             recap-=dt;
             if(recap<=0) {
+                if(duel) { duelDone=true; launch=false; return; }
                 if(launch) {
                     warp.begin(completed);
                     launch=false;
@@ -1418,7 +1470,7 @@ class Arena {
                 arriveHunter(INTERCEPTOR);
                 arriveHunter(SCARAB);
                 arriveHunter(3);
-            } else if(!titan && !janus) arrive(0);
+            } else if(!titan && !janus && !kraken) arrive(0);
             if(sector%5==0) arrive(BOSS);
             if(sector==10) power[MISSILE]=8;
             grace=2;
@@ -1547,7 +1599,10 @@ class Arena {
                 continue;
             }
             b.move(dt,width);
-            if(b.entering) continue;
+            if(b.entering) {
+                if(b==boss && kraken) hydra.step(this,dt);
+                continue;
+            }
             if(b.kind<STAR) b.timer-=dt;
             if(b.stun>0) {
                 b.stun-=dt;
@@ -1615,6 +1670,10 @@ class Arena {
             Body s = shots.get(i);
             if(s.kind==MISSILE) seek(s,dt);
             s.move(dt,width);
+            if(kraken && boss!=null && hydra.intercept(this,s)) {
+                shots.remove(i);
+                continue;
+            }
             for(int j=rocks.size()-1; j>=0; j--) {
                 Body b = rocks.get(j);
                 if(b==s.parent || b.protection>0 || distance(b,s)>b.r*.75f+(s.kind==PLASMA?14:3)) continue;
@@ -1642,9 +1701,7 @@ class Arena {
                     arc(b,1,tier(PLASMA)==3?2:1);
                 }
                 if(s.kind==FLAME && sector>=13 && b.burn<=0) b.burn=.78f;
-                int damage=s.kind==MISSILE?3:s.kind==PLASMA?2:s.kind==PRISM?4:1;
-                // Keep a lone companion useful. Higher ranks gain barrels, not full damage per barrel.
-                if(s.kind==NOVA && tier(NOVA)==1) damage=2;
+                int damage=shotDamage(s);
                 if(b.kind==DIAMOND && s.kind==PLASMA) damage=4;
                 if(b==boss && phase==3 && (s.kind==0 || s.kind==PLASMA)) {
                     float x=delta(b.x-s.x,width), y=delta(b.y-s.y,H);
@@ -1657,6 +1714,7 @@ class Arena {
             }
             if(s.life<=0) shots.remove(i);
         }
+        if(kraken && boss!=null && grace<=0) hydra.contact(this);
         if(janus) clearWarheads();
         if(titan && boss!=null && !boss.entering && grace<=0 && power[2]<=0 && distance(ship,blade)<72)
             impact(blade);

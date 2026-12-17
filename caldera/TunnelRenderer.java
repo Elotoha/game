@@ -14,6 +14,14 @@ import static fr.elotoha.caldera.TunnelMesh.*;
 final class TunnelRenderer implements GLSurfaceView.Renderer {
     private final AssetManager assets;
     private TunnelMesh mesh;
+    private BattleRenderer battle;
+    private final BattleFrame combat=new BattleFrame(), scene=new BattleFrame();
+    private boolean inCombat;
+    private int width,height;
+    synchronized void submitBattle(Arena g,float t,float sx,float sy,float px,float py) {
+        combat.capture(g,t,sx,sy,px,py);
+        inCombat=true;
+    }
     private int program,buffer,pose,rotation,cue,eye,time,travel,projection;
     private final float[] camera={
         1,0,0,0, 0,-1.6f,0,0, 0,.21f,1.008f,1, 0,0,-.12f,0
@@ -33,6 +41,7 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
 
     // Only copy per-instance parameters, never mutable game objects.
     synchronized void submit(Arena.Passage p) {
+        inCombat=false;
         Frame f=pending;
         f.end=0;
         f.x=p.x;f.y=p.y;f.journey=p.travel;f.t=p.time;
@@ -72,10 +81,15 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         f.add(SHIP,p.x,p.y,0,1,.20f-.13f*p.vy,-.09f*p.vx,.34f*p.vx,0);
     }
 
-    private synchronized void snapshot() {
+    private synchronized boolean snapshot() {
+        if(inCombat) {
+            scene.copy(combat);
+            return true;
+        }
         frame.end=pending.end;
         frame.x=pending.x;frame.y=pending.y;frame.t=pending.t;frame.journey=pending.journey;
         System.arraycopy(pending.commands,0,frame.commands,0,frame.end);
+        return false;
     }
 
     private int shader(int type,String name) {
@@ -93,15 +107,21 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         return shader;
     }
 
-    @Override public void onSurfaceCreated(GL10 unused,EGLConfig config) {
-        int vs=shader(GL_VERTEX_SHADER,"tunnel.vert"),fs=shader(GL_FRAGMENT_SHADER,"tunnel.frag");
-        program=glCreateProgram();
+    private int link(String name) {
+        int vs=shader(GL_VERTEX_SHADER,name+".vert"),fs=shader(GL_FRAGMENT_SHADER,name+".frag");
+        int program=glCreateProgram();
         glAttachShader(program,vs);glAttachShader(program,fs);
         glLinkProgram(program);
         int[] tmp=new int[1];
         glGetProgramiv(program,GL_LINK_STATUS,tmp,0);
         if(tmp[0]==0) throw new IllegalStateException(glGetProgramInfoLog(program));
         glDeleteShader(vs);glDeleteShader(fs);
+        return program;
+    }
+    @Override public void onSurfaceCreated(GL10 unused,EGLConfig config) {
+        battle=new BattleRenderer(assets,link("battle"));
+        program=link("tunnel");
+        int[] tmp=new int[1];
         glUseProgram(program);
         pose=glGetUniformLocation(program,"pose");
         rotation=glGetUniformLocation(program,"rotation");
@@ -128,12 +148,19 @@ final class TunnelRenderer implements GLSurfaceView.Renderer {
         glClearColor(.02f,.04f,.09f,1);
     }
     @Override public void onSurfaceChanged(GL10 unused,int width,int height) {
+        this.width=width;
+        this.height=height;
+        glUseProgram(program);
         glViewport(0,0,width,height);
         camera[0]=1.60f*height/max(1,width);
         glUniformMatrix4fv(projection,1,false,camera,0);
     }
     @Override public void onDrawFrame(GL10 unused) {
-        snapshot();
+        if(snapshot()) {
+            battle.render(scene,width,height);
+            return;
+        }
+        glUseProgram(program);
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
         if(frame.end==0) return;
         glUniform1f(time,frame.t);

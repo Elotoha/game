@@ -1,12 +1,24 @@
 # Caldera
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7 avec OpenGL ES 3.0.
-![Rotation du diamant](diamond.gif)
 
+[**Télécharger Caldera 4.0**](../downloads/caldera-v4.0.apk) · [Aperçu du combat et du Kraken](kraken.mp4) · [Aperçu de l’hyperespace](hyperspace.mp4)
 
-[Télécharger Caldera 3.2](../downloads/caldera-v3.2.apk)
+Les deux vidéos montrent le rendu OpenGL hors téléphone, sans les éléments dessinés par Android.
 
-[Aperçu du rendu 3D hors téléphone, sans interface](hyperspace.mp4)
+## 4.0 · Kraken et combat en 3D
+
+Touche **Défi Kraken** en haut de l’accueil pour affronter le boss directement. Ce duel ne modifie ni les secteurs débloqués, ni les rangs, ni le record. En campagne, le Kraken arrive au secteur **25**, puis tous les 30 secteurs.
+
+Le Kraken suit ton vaisseau et tourne pour interposer un de ses six bras entre tes tirs et son réacteur. L’arc bleu indique le bouclier actif. Sous la jauge du cœur, les six segments indiquent la résistance des bras. Deux bras servent de boucliers, deux pinces attirent le vaisseau à courte portée et deux émetteurs violets projettent des ondes répulsives. Chaque bras intact peut prendre la relève en défense.
+
+Détruis le bras de garde pour ouvrir une brèche. Tu as environ une demi-seconde avant que le bras suivant commence à déployer son bouclier. Change de côté pour prendre de vitesse la rotation du Kraken. Les bras détruits ne repoussent pas.
+
+La caméra reste au-dessus du combat. Le vaisseau, les astéroïdes, les étoiles ennemies et le Kraken sont des maillages 3D. Le rendu utilise une carte de profondeur pour les ombres, des lumières mobiles pour les tirs et les explosions, des reflets du ciel sur le métal et un volume de gaz pour les déflagrations. Le diamant simule la réfraction et trois réflexions internes. Les impacts produisent un bref éclat sans dessiner de fissures. À la rupture, huit morceaux reprennent chacun une partie de la géométrie du rocher.
+
+Les anciens boss, les autres ennemis, plusieurs effets et l’interface conservent leurs graphismes Android en surimpression.
+
+## Commandes et progression
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -58,11 +70,11 @@ Depuis ce dossier, définir ANDROID_HOME (SDK 35 avec Build Tools 35.0.0), KEYST
 
 Les fichiers Ogg sont inclus. Pour régénérer la musique et les effets, exécuter `python score.py` avec NumPy, SciPy et FFmpeg incluant libvorbis.
 
-Les rotations des maillages texturés sont précalculées avec `rocks.py` (ModernGL, EGL, NumPy, Pillow et SciPy). Chaque planche contient 64 vues. Les annonces anglaises ont été synthétisées avec Piper et la [voix Lessac medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). Pour les régénérer, lancer `python voices.py chemin/en_US-lessac-medium.onnx` avec le fichier de configuration du modèle à côté du fichier ONNX.
+Dans le menu, les rotations des maillages texturés sont précalculées avec `rocks.py` (ModernGL, EGL, NumPy, Pillow et SciPy). Chaque planche contient 64 vues. Les annonces anglaises ont été synthétisées avec Piper et la [voix Lessac medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium). Pour les régénérer, lancer `python voices.py chemin/en_US-lessac-medium.onnx` avec le fichier de configuration du modèle à côté du fichier ONNX.
 
 Pour recréer Seismic (176 BPM), lancer `python seismic.py` avec NumPy, SciPy et FFmpeg. Pour recréer Éclipse, lancer `python eclipse.py` avec pyFluidSynth, la banque TimGM6mb, NumPy, SciPy et FFmpeg. Pour les animations de feu, lancer `python fire.py` avec Pillow, NumPy et SciPy.
 
-Pour recalculer le diamant, lancer `python diamond.py` depuis ce dossier avec Pillow et g++ (C++17, OpenMP). Le moteur de rendu de `diamond.cpp` trace les rayons dans un octaèdre tronqué, avec réfraction par canal, réflexions internes, absorption et reflets du ciel du jeu. Les 64 vues de `assets/rock3.webp` gardent une transparence partielle. Le téléphone superpose ces images au décor sans recalculer les rayons.
+Pour recalculer l’ancien diamant précalculé, lancer `python diamond.py` depuis ce dossier avec Pillow et g++ (C++17, OpenMP). Le moteur de rendu de `diamond.cpp` trace les rayons dans un octaèdre tronqué, avec réfraction par canal, réflexions internes, absorption et reflets du ciel du jeu. Les 64 vues de `assets/rock3.webp` gardent une transparence partielle. Depuis la 4.0, les combats utilisent le maillage et le programme de rendu de `BattleMesh.java` et `assets/battle.frag`.
 
 ## 2.2 · Son
 Les morceaux s’enchaînent en fondu. Iron Crown accompagne les boss. Les dix dernières secondes ajoutent des percussions. Le mixage laisse la place aux annonces et aux grosses explosions. Les matériaux ont leurs propres sons. Les missiles, impacts et fractures importantes déclenchent des vibrations. Régénérer les sons et Iron Crown avec `python ambience.py`.
@@ -71,7 +83,7 @@ Les morceaux s’enchaînent en fondu. Iron Crown accompagne les boss. Les dix d
 Tous les cinq secteurs, le ciel change. Orée, Éclipse, Anneaux, Épaves, Horizon et Supernova reviennent après trente secteurs. Les étoiles suivent l’inertie en parallaxe. `python galaxy.py` régénère les nébuleuses et les astres avec Pillow et NumPy.
 
 ## 2.4 · Fractures
-Les gris se divisent de façon irrégulière. Les bleus gagnent de la vitesse sous les impacts. L’or est plus lourd et le diamant dévie une partie du laser en deux rayons alliés. Les fissures, l’opacification du diamant et les vibrations indiquent la rupture. Les grosses explosions éclairent le champ de bataille. Le diamant principal et les boss déclenchent un court ralenti.
+Les gris se divisent de façon irrégulière. Les bleus gagnent de la vitesse sous les impacts. L’or est plus lourd et le diamant dévie une partie du laser en deux rayons alliés. Les grosses explosions éclairent le champ de bataille. Le diamant principal et les boss déclenchent un court ralenti.
 
 ## 2.5 · Évolutions
 Reprendre un bonus offensif actif le fait progresser jusqu’au niveau III. Dès le secteur 12, laser, plasma et NOVA commencent au niveau II. Le laser charge plus vite puis se divise sur les roches. Le plasma explose et propage ses arcs. Les missiles III partent par trois. Les ondes deviennent doubles au secteur 11 et neutralisent temporairement les traqueurs et les étoiles au 16. Le feu persiste dès le 13.
@@ -89,7 +101,7 @@ Ouvre Réglages depuis l’accueil ou la pause pour ajuster les volumes de la mu
 
 ## 3.1 · Commandes et équilibrage
 
-Depuis l’accueil, touche **Entraînement / 3D** pour piloter sans modifier la campagne ni le record. Oriente le joystick de poussée dans le plan du tunnel. Relâche pour freiner. Le réticule indique où passera le centre du vaisseau dans le plan du prochain anneau. L’anneau passe du doré au vert lorsque tu es aligné. Les obstacles rouges se détruisent en maintenant le tir. L’avertissement d’impact signale les rochers sur ta trajectoire.
+Depuis l’accueil, touche **Course 3D** pour piloter sans modifier la campagne ni le record. Oriente le joystick de poussée dans le plan du tunnel. Relâche pour freiner. Le réticule indique où passera le centre du vaisseau dans le plan du prochain anneau. L’anneau passe du doré au vert lorsque tu es aligné. Les obstacles rouges se détruisent en maintenant le tir. L’avertissement d’impact signale les rochers sur ta trajectoire.
 
 Le décor, les anneaux, les obstacles, les tirs et le vaisseau sont des maillages rendus par OpenGL ES 3.0 avec une caméra de poursuite et un tampon de profondeur. Le HUD reste en surimpression Android.
 
@@ -119,9 +131,11 @@ Avec un JDK, depuis ce répertoire, exécuter dans un terminal
 
 ```sh
 out=$(mktemp -d)
-javac -d "$out" Arena.java tests/*.java
+javac -d "$out" Arena.java Kraken.java Triangles.java BattleMesh.java BattleFrame.java tests/*.java
 java -ea -cp "$out" fr.elotoha.caldera.DiamondTest
 java -ea -cp "$out" fr.elotoha.caldera.CampaignTest
 java -ea -cp "$out" fr.elotoha.caldera.PassageTest
 java -ea -cp "$out" fr.elotoha.caldera.JanusTest
+java -ea -cp "$out" fr.elotoha.caldera.KrakenTest
+java -ea -cp "$out" fr.elotoha.caldera.BattleTest
 ```

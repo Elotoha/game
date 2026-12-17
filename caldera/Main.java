@@ -225,7 +225,7 @@ public class Main extends Activity {
         final Paint brush = new Paint(7);
         final RectF rect = new RectF();
         final Bitmap sky, atlas;
-        final Bitmap[] models=new Bitmap[4];
+        final Bitmap[] models=new Bitmap[3];
         final Rect frame=new Rect();
         final Bitmap fleet,armada,titanAtlas,novaSprite,janusHull;
         final Rect[] titanTiles={new Rect(0,0,624,520),new Rect(630,0,1254,520),
@@ -437,6 +437,11 @@ public class Main extends Activity {
             return true;
         }
 
+        void restart() {
+            if(mode==3 && game.duel) game.startDuel();
+            else game.start(mode==0?chosen:game.sector);
+        }
+
         boolean trigger;
         public boolean onKeyDown(int key,KeyEvent e) {
             if(!e.isFromSource(InputDevice.SOURCE_GAMEPAD)) return super.onKeyDown(key,e);
@@ -445,7 +450,7 @@ public class Main extends Activity {
             if(key==KeyEvent.KEYCODE_BUTTON_START || key==KeyEvent.KEYCODE_BUTTON_A && mode!=1) {
                 if(mode==1) pause();
                 else {
-                    if(mode!=2 && !suspended) game.start(mode==0?chosen:game.sector);
+                    if(mode!=2 && !suspended) restart();
                     suspended=false;
                     change(1);
                 }
@@ -478,7 +483,12 @@ public class Main extends Activity {
                 settings=true;
                 return true;
             }
-            if(mode==0 && !suspended && action==MotionEvent.ACTION_DOWN && since>.3f && abs(x-w/2)<151 && y<67) {
+            if(mode==0 && !suspended && action==MotionEvent.ACTION_DOWN && since>.3f && abs(x-w/2)<204 && y<67) {
+                if(x>w/2) {
+                    game.startDuel();
+                    change(1);
+                    return true;
+                }
                 tracks[titles.length+1].seekTo(0);
                 game.train();
                 change(1);
@@ -509,7 +519,7 @@ public class Main extends Activity {
                     }
                 } else if(mode!=1) {
                     if(action==MotionEvent.ACTION_DOWN && since>.32f && abs(x-w/2)<162 && abs(y-395)<45) {
-                        if(mode!=2 && !(mode==0 && suspended)) game.start(mode==0?chosen:game.sector);
+                        if(mode!=2 && !(mode==0 && suspended)) restart();
                         suspended=false;
                         change(1);
                     } else if(mode>1 && abs(x-w/2)<90 && abs(y-470)<28) change(0);
@@ -799,8 +809,6 @@ public class Main extends Activity {
                 return;
             }
             float r=ship?35:b.r;
-            // Adjust for the transparent border of each pre-rendered mesh.
-            if(!ship && b.kind<STAR && b.r>65) r*=game.theme==DIAMOND?1.06f:game.theme==1?1.01f:1.18f;
             float x=(b.x+w)%w, y=(b.y+H)%H;
             float ox=x<r?w:x>w-r?-w:0, oy=y<r?H:y>H-r?-H:0;
             if(b.entering) {
@@ -810,19 +818,7 @@ public class Main extends Activity {
             }
             for(int i=0;i<=(ox==0?0:1);i++) for(int j=0;j<=(oy==0?0:1);j++) {
                 float px=x+i*ox, py=y+j*oy;
-                if(ship) {
-                    if(game.weapons==0) fighter(c,px,py,r,b.angle+1.571f);
-                    else {
-                        c.save();
-                        c.translate(px,py);
-                        c.rotate((float)toDegrees(b.angle)+90);
-                        rect.set(-38,-34,38,34);
-                        brush.setColor(white);
-                        c.drawBitmap(armada,newHulls[3],rect,brush);
-                        c.restore();
-                    }
-                    modules(c,px,py,b.angle);
-                }
+                if(ship) modules(c,px,py,b.angle);
                 else if(b.kind==WARHEAD) warhead(c,b,px,py);
                 else if(b.kind==BOT) machine(c,b,px,py,5,22);
                 else if(b.kind==HUNTER && b.texture==7) {
@@ -834,15 +830,6 @@ public class Main extends Activity {
                 else if(b==game.boss) {
                     fortress(c,b,px,py);
                     reactor(c,b,px,py);
-                }
-                else if(b.kind==STAR) machine(c,b,px,py,0,40);
-                else {
-                    if(b.hp*6<b.maxHp) {
-                        px+=1.35f*(float)sin(time*127);
-                        py+=1.35f*(float)cos(time*103);
-                    }
-                    asteroid(c,game.theme,b.kind,px,py,r,b.angle,b.flash>0);
-                    fracture(c,b,px,py,r);
                 }
             }
             if(!ship && b.protection>0) {
@@ -959,13 +946,13 @@ public class Main extends Activity {
             float thrust=(float)hypot(game.thrustX,game.thrustY);
             for(int i=-1;i<=1;i+=2) {
                 float length=9+thrust*(36+game.engine*5+7*(float)sin(time*47+i));
-                flame(c,i*8,26,5+thrust*2,length);
+                flame(c,i*10,26,5+thrust*2,length);
                 if(thrust>.1f) {
                     for(int j=0;j<7;j++) {
                         float f=(time*2.7f+j*.143f)%1;
                         brush.setColor(blue);
                         brush.setAlpha((int)(210*(1-f)));
-                        c.drawCircle(i*8+5*(float)sin(j*27+i),32+f*length*1.35f,1.6f-f,brush);
+                        c.drawCircle(i*10+5*(float)sin(j*27+i),32+f*length*1.35f,1.6f-f,brush);
                     }
                 }
             }
@@ -990,49 +977,9 @@ public class Main extends Activity {
             c.restore();
         }
 
-        final Path faults=new Path();
         final Shader shine=new RadialGradient(0,0,1,new int[]{0xffffefcf,0xaaff7829,0x00ff4916},
             new float[]{0,.26f,1},Shader.TileMode.CLAMP);
         final Shader frostLight=new RadialGradient(0,0,1,0xffdcffff,0x006890ff,Shader.TileMode.CLAMP);
-
-        void fracture(Canvas c,Body rock,float x,float y,float r) {
-            float damage=1-rock.hp/(float)rock.maxHp;
-            if(damage<.12f) return;
-            boolean ice=rock.kind==DIAMOND;
-            c.save();
-            c.translate(x,y);
-            c.rotate(ice?-30:25);
-            faults.rewind();
-            // Trace broken meridians over the visible hemisphere.
-            for(int branch=0;branch<3+(int)(damage*11);branch++) {
-                double a=rock.angle+branch*2.399;
-                boolean joined=false;
-                for(int j=0;j<=9;j++) {
-                    double lat=(j/9.-.5)*2.1*(.35+damage*.62)+.48*sin(branch*7);
-                    double lon=a+.14*sin(j*91+branch*37)+.33*lat*sin(branch);
-                    if(cos(lon)<0) {joined=false;continue;}
-                    float u=(float)(sin(lon)*cos(lat))*r*(ice?.68f:.50f);
-                    float v=(float)sin(lat)*r*(ice?.70f:.54f);
-                    if(joined) faults.lineTo(u,v);
-                    else faults.moveTo(u,v);
-                    joined=true;
-                }
-            }
-            if(ice) {
-                brush.setColor(Color.argb((int)(damage*114),222,247,255));
-                c.drawCircle(0,0,r*.59f,brush);
-            }
-            brush.setStyle(Paint.Style.STROKE);
-            brush.setColor(ice?0x854ac8ff:0x9a160c18);
-            brush.setStrokeWidth(r*.046f);
-            c.drawPath(faults,brush);
-            brush.setStrokeWidth(max(.7f,r*.018f));
-            brush.setColor(ice?white:rock.kind==1?0xff73eaff:0xffff9a43);
-            brush.setAlpha((int)(90+damage*(137+28*sin(time*23))));
-            c.drawPath(faults,brush);
-            brush.setStyle(Paint.Style.FILL);
-            c.restore();
-        }
 
         void radiance(Canvas c,Body b,float radius,float opacity) {
             c.save();
@@ -1050,12 +997,6 @@ public class Main extends Activity {
             float t=1-b.life;
             if(b.r>105) {
                 radiance(c,b,2.7f*b.r,max(0,1-4*t)*.81f);
-                for(int j=0;j<12;j++) {
-                    float d=b.r*(.28f+t)*(1+j%4*.11f);
-                    brush.setColor(b.kind==DIAMOND?0xff87caff:0xff9f807a);
-                    brush.setAlpha((int)(42*sin(PI*t)));
-                    c.drawCircle(b.x+d*(float)cos(j*32),b.y+d*(float)sin(j*32),d*.39f,brush);
-                }
             }
             int k=min(35,(int)(t*36));
             int left=k%6*192, top=k/6*192;
@@ -1072,7 +1013,9 @@ public class Main extends Activity {
             rect.set(-b.r,-b.r,b.r,b.r);
             brush.setColor(white);
             if(b.kind==DIAMOND) brush.setColorFilter(tint[1]);
+            brush.setAlpha(145);
             c.drawBitmap(fire,frame,rect,brush);
+            brush.setAlpha(255);
             brush.setColorFilter(null);
             c.restore();
         }
@@ -1217,12 +1160,13 @@ public class Main extends Activity {
         void playfield(Canvas c) {
             Body ship=game.ship;
             for(Body b:game.rocks) {
-                drawBody(c,b,false);
+                if(b.kind>STAR && !b.krakenHull) drawBody(c,b,false);
+                if(b.kind<STAR && b.protection>0) ring(c,b.x,b.y,b.r*.9f,0x99ffffff,1.6f);
                 if(b.burn>0) flame(c,b.x,b.y,10,32);
                 if(b.stun>0) ring(c,b.x,b.y,b.r,blue,2);
             }
             if(game.detached>0) machine(c,game.panel,game.panel.x,game.panel.y,11,45*game.detached);
-            if(game.wreck!=null) {
+            if(game.wreck!=null && !game.wreck.krakenHull) {
                 Body dead=game.wreck;
                 float r=dead.r*min(1,game.collapse*2);
                 if(dead.janusHull) janus(c,dead,dead.x,dead.y,r,false);
@@ -1247,22 +1191,6 @@ public class Main extends Activity {
             beam(c,ship);
             if(game.pulse.r>0) shock(c,game.pulse);
             for(Body blast:game.blasts) explosion(c,blast);
-            for(Body chip:game.debris) {
-                float fade=min(1,chip.life*3);
-                int index=((int)(chip.angle*10))&63;
-                int left=index%8*224, top=index/8*224;
-                frame.set(left+53,top+67,left+161,top+141);
-                c.save();
-                c.translate(chip.x,chip.y);
-                c.rotate((float)toDegrees(chip.angle));
-                rect.set(-chip.r,-chip.r*.56f,chip.r,chip.r*.56f);
-                brush.setColor(white);
-                brush.setAlpha((int)(255*fade));
-                brush.setColorFilter(tint[chip.kind]);
-                c.drawBitmap(models[chip.texture],frame,rect,brush);
-                brush.setColorFilter(null);
-                c.restore();
-            }
             for(Body p:game.sparks) {
                 brush.setColor(sparkColors[p.kind]);
                 brush.setAlpha(min(255,(int)(p.life*520)));
@@ -1290,25 +1218,7 @@ public class Main extends Activity {
                     c.restore();
                     continue;
                 }
-                if(b.kind==PLASMA) {
-                    brush.setColor(0x66ff4321);
-                    c.drawCircle(b.x,b.y,17,brush);
-                    brush.setColor(gold);
-                    c.drawCircle(b.x,b.y,10,brush);
-                    brush.setColor(white);
-                    c.drawCircle(b.x,b.y,6,brush);
-                    continue;
-                }
-                if(b.kind==MISSILE) {
-                    missile(c,b);
-                    continue;
-                }
-                brush.setColor(b.kind==NOVA?0xafffa21b:0x6872eaff);
-                brush.setStrokeWidth(9);
-                c.drawLine(b.x,b.y,b.x-b.vx*.023f,b.y-b.vy*.023f,brush);
-                brush.setColor(white);
-                brush.setStrokeWidth(3);
-                c.drawLine(b.x,b.y,b.x-b.vx*.023f,b.y-b.vy*.023f,brush);
+                if(b.kind==MISSILE) missile(c,b);
             }
             for(Body p:game.items) {
                 if(p.life<2 && sin(time*30)<0) continue;
@@ -1375,7 +1285,7 @@ public class Main extends Activity {
                 label(c,"DESTRUCTION   "+game.destroyedPoints+"     ×"+game.peak+" MAX",0,148,16,white,false);
                 label(c,"TEMPS  +"+game.timeBonus+"      COQUE  +"+game.cleanBonus,0,177,16,blue,false);
                 label(c,"SCORE   "+game.score,0,209,18,white,true);
-                if(game.launch) label(c,"PORTAIL   /   HYPERESPACE",0,258,19,blue,true);
+                if(game.launch && !game.duel) label(c,"PORTAIL   /   HYPERESPACE",0,258,19,blue,true);
                 c.restore();
             } else {
             if(game.remaining==0)
@@ -1395,6 +1305,8 @@ public class Main extends Activity {
                     w/2,163,28,game.incoming?white:colors[0],true);
                 if(game.incoming && game.sector>=2 && game.sector<=4)
                     label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
+                if(game.incoming && game.kraken)
+                    label(c,"BRISE LE BOUCLIER BLEU ET VISE LE CŒUR",w/2,203,17,blue,false);
                 if(game.incoming && game.sector==6)
                     label(c,"+  MISSILES RAPIDES",w/2,198,18,gold,false);
                 if(game.incoming && (game.encounter==DIAMOND_FIELD || game.encounter==GOLIATH))
@@ -1404,7 +1316,15 @@ public class Main extends Activity {
             }
             }
             if(game.boss!=null) {
-                label(c,game.bossName()+(game.phase==3?"   /   CŒUR EXPOSÉ":"   /   "+game.phase),w/2,94,14,gold,false);
+                boolean exposed=game.kraken?game.hydra.guard==null || game.hydra.opening>0:game.phase==3;
+                label(c,game.bossName()+(exposed?"   /   CŒUR EXPOSÉ":"   /   "+game.phase),w/2,94,14,gold,false);
+                if(game.kraken) for(Kraken.Arm a:game.hydra.arms) {
+                    float x=w/2-114+a.index*39;
+                    brush.setColor(0x99576175);
+                    c.drawRect(x,112,x+33,116,brush);
+                    brush.setColor(a==game.hydra.guard?blue:gold);
+                    c.drawRect(x,112,x+33*a.hp/(float)a.maxHp,116,brush);
+                }
                 brush.setColor(0xcc341017);
                 c.drawRect(w/2-115,100,w/2+115,108,brush);
                 brush.setColor(colors[0]);
@@ -1453,8 +1373,10 @@ public class Main extends Activity {
             String summary="SECTEUR   "+game.sector+"     /     SCORE   "+game.score;
             if(mode==0 && !suspended) {
                 brush.setColor(0xe510263f);
-                c.drawRoundRect(w/2-145,12,w/2+145,60,12,12,brush);
-                label(c,"ENTRAÎNEMENT   /   3D",w/2,43,17,blue,true);
+                c.drawRoundRect(w/2-202,12,w/2-5,60,12,12,brush);
+                c.drawRoundRect(w/2+5,12,w/2+202,60,12,12,brush);
+                label(c,"COURSE 3D",w/2-104,43,17,blue,true);
+                label(c,"DÉFI KRAKEN",w/2+104,43,17,gold,true);
                 if(game.practice && since<5)
                     label(c,"ANNEAUX   "+game.warp.rings+" / 18     •     "+(game.warp.energy>0?game.warp.points+" PTS":"PORTAIL DE SECOURS"),w/2,588,15,gold,true);
                 label(c,"RECORD   "+record+"     /     RANG   "+ranks[getPreferences(0).getInt("grade"+chosen,0)],w/2,277,16,blue,false);
@@ -1482,100 +1404,17 @@ public class Main extends Activity {
             }
         }
 
-        Bitmap gas,world;
         int system=-1;
         float orbitTime,parallaxX,parallaxY;
         final String[] regions={"ORÉE","ÉCLIPSE","ANNEAUX","ÉPAVES","HORIZON","SUPERNOVA"};
 
-        final float[] distortion=new float[33*19*2];
-
-        void skyLayer(Canvas c,Bitmap image) {
-            Body shock=null;
-            if(mode==1 && !game.warp.active) for(Body blast:game.blasts) {
-                if(blast.r>105 && blast.life>.33f && (shock==null || shock.life<blast.life)) shock=blast;
-            }
-            if(shock==null) {
-                c.drawBitmap(image,null,rect,brush);
-                return;
-            }
-            float radius=shock.r*1.7f*(float)sqrt(1-shock.life);
-            int k=0;
-            for(int j=0;j<=18;j++) for(int i=0;i<=32;i++) {
-                float x=rect.left+rect.width()*i/32,y=rect.top+rect.height()*j/18;
-                float dx=x-shock.x,dy=y-shock.y,d=(float)hypot(dx,dy);
-                float ripple=(d-radius)/32;
-                float shift=13*shock.life*(float)exp(-ripple*ripple)/max(1,d);
-                distortion[k++]=x+dx*shift;
-                distortion[k++]=y+dy*shift;
-            }
-            c.drawBitmapMesh(image,32,18,distortion,0,null,0,brush);
-        }
-
-        void panorama(Canvas c,float dt) {
-            int region=mode==0?-1:(((game.recap>0?game.completed:game.sector)-1)/5)%6;
-            if(region>=0 && region!=system) {
-                try(java.io.InputStream a=getAssets().open("space"+region+".jpg");
-                    java.io.InputStream b=getAssets().open("world"+region+".webp")) {
-                    gas=BitmapFactory.decodeStream(a);
-                    world=BitmapFactory.decodeStream(b);
-                    system=region;
-                } catch(IOException ex) {region=-1;}
-            }
-            if(mode!=2) {
-                orbitTime+=dt;
-                if(mode==1) {
-                    parallaxX+=game.ship.vx*dt;
-                    parallaxY+=game.ship.vy*dt;
-                }
-            }
+        void menuSky(Canvas c) {
             float t=orbitTime;
             float drift=28*(float)sin(t*.073+parallaxX*.0006);
             float lift=20*(float)cos(t*.061+parallaxY*.0007);
             brush.setColor(white);
             rect.set(drift-40,lift-35,w+drift+40,H+lift+35);
-            skyLayer(c,region<0?sky:gas);
-            if(region>=0) {
-                float radius=region==4?215:region==1?160:region==3?223:315;
-                c.save();
-                c.translate(w*(region%2==0?.82f:.15f)-drift,(region%3==0?457:139)-lift);
-                c.rotate(7*(float)sin(t*.067)-12);
-                rect.set(-radius,-radius,radius,radius);
-                brush.setAlpha(region==5?114:191);
-                c.drawBitmap(world,null,rect,brush);
-                if(region==2) {
-                    brush.setStyle(Paint.Style.STROKE);
-                    for(int i=0;i<42;i++) {
-                        float a=radius*(1.02f+i*.014f);
-                        rect.set(-a,-a*.21f,a,a*.21f);
-                        brush.setColor(0x35d4c3fa);
-                        brush.setStrokeWidth(1+i%4);
-                        c.drawArc(rect,0,180,false,brush);
-                        c.drawArc(rect,215,110,false,brush);
-                    }
-                    brush.setStyle(Paint.Style.FILL);
-                }
-                if(region==1 || region==4 || region==5) {
-                    c.rotate(t*(region==4?24:5));
-                    for(int j=0;j<4;j++) {
-                        float x=radius*(region==4?.50f:.78f);
-                        for(int i=1;i<=16;i++) {
-                            brush.setColor(0x0bffbd74);
-                            c.drawCircle(x,0,i*1.7f,brush);
-                        }
-                        c.rotate(137);
-                    }
-                }
-                c.restore();
-                if(region==3) for(int i=1;i<=7;i++) {
-                    c.save();
-                    c.translate((w+(i*234.7f-t*6)%w)%w,(i*183)%600);
-                    c.rotate(i*131+t*(i%3-1));
-                    brush.setColor(0x42ffffff);
-                    rect.set(-47,-39,47,39);
-                    c.drawBitmap(fleet,hulls[i%4],rect,brush);
-                    c.restore();
-                }
-            }
+            c.drawBitmap(sky,null,rect,brush);
             for(int i=1;i<146;i++) {
                 float depth=.012f*(i%5+1);
                 float x=(w+(i*171.31f-(t*76+parallaxX)*depth)%w)%w;
@@ -1647,14 +1486,16 @@ public class Main extends Activity {
                 }
                 int steps=max(1,(int)ceil(dt*120));
                 for(int i=0;i<steps && game.hull>0;i++) game.update(dt/steps);
-                if(game.practice && !game.warp.active) change(0);
-                if(game.sector>highest) {
+                if(game.duelDone || game.practice && !game.warp.active) change(0);
+                if(!game.duel && game.sector>highest) {
                     highest=game.sector;
                     getPreferences(0).edit().putInt("highest",highest).apply();
                 }
                 if(game.hull==0) {
-                    record=max(record,game.score);
-                    getPreferences(0).edit().putInt("record",record).apply();
+                    if(!game.duel) {
+                        record=max(record,game.score);
+                        getPreferences(0).edit().putInt("record",record).apply();
+                    }
                     change(3);
                 }
             }
@@ -1662,12 +1503,24 @@ public class Main extends Activity {
             announce();
             mix(dt);
             c.scale(scale,scale);
-            if(mode==0 || !game.warp.active) panorama(c,dt);
+            if(mode!=2) orbitTime+=dt;
+            if(mode==0) menuSky(c);
             if(mode!=0 && game.warp.active) tunnelHud(c);
             else if(mode!=0) {
-                c.drawColor(0x3500091f);
+                system=((game.recap>0?game.completed:game.sector)-1)/5%6;
+                float sx=0,sy=0;
+                if(mode==1) {
+                    parallaxX+=game.ship.vx*dt;
+                    parallaxY+=game.ship.vy*dt;
+                    sx=game.shake*(float)sin(time*163);
+                    sy=game.shake*(float)cos(time*143);
+                }
+                if(mode!=2 || since<.12f) {
+                    tunnelRenderer.submitBattle(game,orbitTime,sx,sy,parallaxX,parallaxY);
+                    gpu.requestRender();
+                }
                 c.save();
-                if(mode==1) c.translate(game.shake*(float)sin(time*163),game.shake*(float)cos(time*143));
+                c.translate(sx,sy);
                 playfield(c);
                 c.restore();
             }
