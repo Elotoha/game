@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.elotoha.caldera" android:versionCode="22" android:versionName="3.2">
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+    <application android:label="Caldera" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false">
+        <activity android:name=".Main" android:screenOrientation="sensorLandscape" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
