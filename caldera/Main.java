@@ -220,14 +220,14 @@ public class Main extends Activity {
     class Flight extends View {
         final int blue=0xff68ebff, gold=0xffffb85d, white=0xfff3f9ff;
         final int[] colors={0xffff763c,blue,gold,0xff85ffc1,0xffab9bff,0xffff827a,0xffa6ff79,0xffff597e,0xffffda63};
-        final int[] sparkColors={colors[0],blue,gold,0xffcdfaff,colors[3],colors[4],colors[5],colors[6],colors[7]};
+        final int[] sparkColors={colors[0],blue,gold,0xffcdfaff,colors[3],colors[4],colors[5],colors[6],colors[7],0xffff5522};
         final String[] symbols={"III","»","◈","+","M","P","▲","L","★"};
         final Paint brush = new Paint(7);
         final RectF rect = new RectF();
         final Bitmap sky, atlas;
         final Bitmap[] models=new Bitmap[4];
         final Rect frame=new Rect();
-        final Bitmap fleet,armada,titanAtlas,novaSprite;
+        final Bitmap fleet,armada,titanAtlas,novaSprite,janusHull;
         final Rect[] titanTiles={new Rect(0,0,624,520),new Rect(630,0,1254,520),
             new Rect(0,521,630,1254),new Rect(635,528,1254,1148)};
         final Rect[] newHulls={new Rect(32,0,600,570),new Rect(662,32,1222,558),
@@ -293,6 +293,9 @@ public class Main extends Activity {
             createMesh();
             try(java.io.InputStream stream=getAssets().open("nova.png")) {
                 novaSprite=BitmapFactory.decodeStream(stream);
+            }
+            try(java.io.InputStream stream=getAssets().open("janus.webp")) {
+                janusHull=BitmapFactory.decodeStream(stream);
             }
             try(java.io.InputStream stream=getAssets().open("titan.png")) {
                 titanAtlas=BitmapFactory.decodeStream(stream);
@@ -629,6 +632,95 @@ public class Main extends Activity {
             c.restore();
         }
 
+        void janus(Canvas c,Body b,float x,float y,float r,boolean active) {
+            c.save();
+            c.translate(x,y);
+            c.rotate((float)toDegrees(b.angle));
+            rect.set(-r,-r,r,r);
+            brush.setColor(white);
+            if(b.flash>0 && active) brush.setColorFilter(hit);
+            c.drawBitmap(janusHull,null,rect,brush);
+            brush.setColorFilter(null);
+            if(active) {
+                // Reactor is slightly forward of the centre of the armour.
+                c.save();
+                c.translate(0,-r*.17f);
+                arcs(c,32,game.phase==3?gold:0xafff6159,time*82,6,36);
+                if(game.phase==3) {
+                    brush.setColor(0x9fffdda1);
+                    c.drawCircle(0,0,12+5*(float)sin(time*28),brush);
+                    arcs(c,39,white,-time*128,4,36);
+                }
+                c.restore();
+                if(game.launchDelay<=.85f) {
+                    float charge=1-game.launchDelay/.85f;
+                    if(game.broadsides) {
+                        launchCue(c,r,90,charge);
+                        launchCue(c,r,-90,charge);
+                    } else launchCue(c,r,0,charge);
+                }
+            }
+            c.restore();
+        }
+
+        void launchCue(Canvas c,float r,float angle,float charge) {
+            c.save();
+            c.rotate(angle);
+            int tint=angle==0?0xffff5235:0xffffb346;
+            brush.setColor(tint);
+            brush.setAlpha(45+(int)(90*charge));
+            c.drawCircle(0,r-10,15+17*charge,brush);
+            brush.setColor(tint);
+            brush.setStrokeWidth(3);
+            for(int i=0;i<3;i++) {
+                float y=r+13+i*14+charge*16;
+                c.drawLine(-10,y,0,y+7,brush);
+                c.drawLine(10,y,0,y+7,brush);
+            }
+            c.restore();
+        }
+
+        void warhead(Canvas c,Body b,float x,float y) {
+            c.save();
+            c.translate(x,y);
+            c.rotate((float)toDegrees(b.angle)+90);
+            c.scale(b.r/34,b.r/34);
+            int beacon=b.guided && b.timer>0?gold:0xffff3b32;
+            flame(c,0,26,10,37+8*(float)sin(time*59));
+            brush.setColor(0xff3c1428);
+            c.drawRoundRect(-14,-24,14,30,10,10,brush);
+            brush.setColor(b.flash>0?white:0xffaf2633);
+            c.drawRoundRect(-12,-27,12,24,9,9,brush);
+            brush.setColor(0xffc7cfdf);
+            c.drawRoundRect(-8,-18,8,13,5,5,brush);
+            for(int side=-1;side<=1;side+=2) {
+                brush.setColor(0xffe05532);
+                brush.setStrokeWidth(7);
+                c.drawLine(side*10,8,side*19,28,brush);
+                brush.setColor(0xffffb442);
+                brush.setStrokeWidth(2);
+                c.drawLine(side*13,9,side*22,28,brush);
+            }
+            brush.setColor(0xff29162a);
+            c.drawRoundRect(-6,-14,6,10,3,3,brush);
+            brush.setColor(beacon);
+            for(int i=0;i<3 && i*b.maxHp<3*b.hp;i++)
+                c.drawRect(-4,4-7*i,4,8-7*i,brush);
+            c.drawCircle(0,-25,10,brush);
+            brush.setColor(white);
+            c.drawCircle(0,-26,5,brush);
+            if(b.guided) {
+                if(b.timer>0) {
+                    brush.setStyle(Paint.Style.STROKE);
+                    brush.setColor(gold);
+                    brush.setStrokeWidth(3);
+                    c.drawArc(-41,-41,41,41,-90,360*b.timer,false,brush);
+                    brush.setStyle(Paint.Style.FILL);
+                } else arcs(c,40,beacon,time*200,4,34);
+            }
+            c.restore();
+        }
+
         void fortress(Canvas c,Body b,float x,float y) {
             if(game.titan) {
                 machine(c,b,x,y,10,b.r);
@@ -731,12 +823,14 @@ public class Main extends Activity {
                     }
                     modules(c,px,py,b.angle);
                 }
+                else if(b.kind==WARHEAD) warhead(c,b,px,py);
                 else if(b.kind==BOT) machine(c,b,px,py,5,22);
                 else if(b.kind==HUNTER && b.texture==7) {
                     machine(c,b,px,py,b.variant==3?6:3,b.r);
                     ring(c,px,py,36,b.variant==3?blue:gold,2);
                 }
                 else if(b.kind==HUNTER) hunter(c,b,px,py);
+                else if(b==game.boss && game.janus) janus(c,b,px,py,r,true);
                 else if(b==game.boss) {
                     fortress(c,b,px,py);
                     reactor(c,b,px,py);
@@ -1130,7 +1224,9 @@ public class Main extends Activity {
             if(game.detached>0) machine(c,game.panel,game.panel.x,game.panel.y,11,45*game.detached);
             if(game.wreck!=null) {
                 Body dead=game.wreck;
-                machine(c,dead,dead.x,dead.y,game.titan?10:game.frost?6:3,dead.r*min(1,game.collapse*2));
+                float r=dead.r*min(1,game.collapse*2);
+                if(dead.janusHull) janus(c,dead,dead.x,dead.y,r,false);
+                else machine(c,dead,dead.x,dead.y,game.titan?10:game.frost?6:3,r);
             }
             for(Body a:game.arcs) {
                 for(int j=3;j>0;j--) {

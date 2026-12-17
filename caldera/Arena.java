@@ -43,7 +43,10 @@ class Arena {
     boolean beamLocked;
     Body beamTarget;
     int squad;
-    boolean frost, titan;
+    boolean frost, titan, janus, broadsides;
+    float launchDelay;
+    static final int WARHEAD=9;
+    static final float SEEK_TURN=(float)toRadians(68);
     boolean rapidMissiles, continuousFlame;
     static final int INTERCEPTOR=5, SCARAB=6;
     static final int NORMAL=0, GREY_FIELD=4, SWARM=7, DIAMOND_FIELD=8, GOLD_FIELD=9;
@@ -54,7 +57,7 @@ class Arena {
     int platesLost;
     static final int[] salvage={Arena.MISSILE,2,3,Arena.LASER};
     String bossName() {
-        return titan?"TITAN":frost?"GLACIER":"COLOSSE";
+        return janus?"JANUS":titan?"TITAN":frost?"GLACIER":"COLOSSE";
     }
 
     String sectorTitle() {
@@ -99,7 +102,7 @@ class Arena {
         float x, y, vx, vy, r, angle, spin, life, flash;
         int kind, hp, maxHp, lastWave, texture;
         float protection, rage, burn, stun;
-        boolean entering;
+        boolean entering, guided, janusHull;
         Body parent, drone;
         float chargeTime, chargeAngle, timer;
         int variant;
@@ -435,7 +438,10 @@ class Arena {
         stopBeam(false);
         tremors.clear();
         titan=sector%15==0;
-        frost=!titan && sector%10==0;
+        janus=sector%30==20;
+        frost=!titan && !janus && sector%10==0;
+        launchDelay=1.65f;
+        broadsides=false;
         bladeTime=0;
         platesLost=0;
         rapidMissiles=sector>=6;
@@ -454,11 +460,11 @@ class Arena {
         remaining = max(30,44-sector*2);
         incoming = true;
         enemyDelay=sector>=2 && sector!=5?6:-1;
-        if(sector%5==0) remaining=titan?59:48;
-        if(encounter!=NORMAL || titan) {
+        if(sector%5==0) remaining=titan || janus?59:48;
+        if(encounter!=NORMAL || titan || janus) {
             enemyDelay=-1;
             cargoDelay=-1;
-            if(!titan) remaining=(encounter==GOLD_FIELD || encounter==DIAMOND_FIELD)?59:encounter==GREY_FIELD?39:30;
+            if(!titan && !janus) remaining=(encounter==GOLD_FIELD || encounter==DIAMOND_FIELD)?59:encounter==GREY_FIELD?39:30;
         }
         shots.clear();
         sparks.clear();
@@ -486,6 +492,7 @@ class Arena {
             Body b = new Body();
             float radius = type==BOSS?136:type==HUNTER?51:enemy?34:99-random.nextFloat()*3;
             if(type==BOSS && titan) radius=178;
+            if(type==BOSS && janus) radius=145;
             float offset = .25f+random.nextFloat()*.5f;
             int side = (edge+i)%4;
             b.x = side==0?-radius:side==2?width+radius:width*offset;
@@ -513,9 +520,13 @@ class Arena {
             rock(b,radius);
             if(type==BOSS) {
                 boss=b;
-                bossHealth=titan?570:385+min(220,sector*6);
-                b.hp=bossHealth;
-                b.spin=.65f;
+                bossHealth=janus?480:titan?570:385+min(220,sector*6);
+                b.hp=b.maxHp=bossHealth;
+                if(janus) {
+                    b.janusHull=true;
+                    b.angle=(float)(direction+PI/2);
+                    b.spin=0;
+                } else b.spin=.65f;
             }
             if(type==HUNTER) {
                 b.variant=variant;
@@ -648,6 +659,14 @@ class Arena {
         explode(b,32+b.r*1.17f);
         rocks.remove(b);
         if(b==beamTarget) stopBeam(true);
+        if(b.kind==WARHEAD) {
+            burst(b,24,0);
+            if(rumbleDelay<=0) {
+                sound(BREAK,b.x,1.08f);
+                rumbleDelay=.19f;
+            }
+            return;
+        }
         if(b.parent!=null) {
             b.parent.drone=null;
             b.parent.timer=1.4f;
@@ -1131,6 +1150,67 @@ class Arena {
         blade.vy=boss.vy;
     }
 
+    // Janus tracks the player's nearest image across the wrapping arena.
+    void huntJanus(float dt) {
+        float dx=delta(ship.x-boss.x,width), dy=delta(ship.y-boss.y,H);
+        float heading=(float)atan2(dy,dx);
+        float speed=85+14*phase;
+        boss.angle=heading+(float)PI/2;
+        boss.vx=speed*(float)cos(heading);
+        boss.vy=speed*(float)sin(heading);
+        float before=launchDelay;
+        launchDelay-=dt;
+        if(before>.85f && launchDelay<=.85f) sound(ALARM,boss.x,broadsides?1.26f:.83f);
+        if(launchDelay>0) return;
+        if(broadsides) {
+            launchWarhead(heading-(float)PI/2,true);
+            launchWarhead(heading+(float)PI/2,true);
+        } else {
+            launchWarhead(heading+(float)PI,false);
+        }
+        sound(JET,boss.x,.63f);
+        broadsides=phase==3 && !broadsides;
+        launchDelay=phase==1?4.7f:phase==2?3.9f:3.1f;
+    }
+
+    void launchWarhead(float angle,boolean seeker) {
+        Body m=new Body();
+        m.kind=WARHEAD;
+        m.guided=seeker;
+        m.r=seeker?22:34;
+        m.hp=m.maxHp=seeker?6:12;
+        m.angle=angle;
+        float dx=(float)cos(angle), dy=(float)sin(angle);
+        m.x=(boss.x+dx*(boss.r+m.r)+width)%width;
+        m.y=(boss.y+dy*(boss.r+m.r)+H)%H;
+        float speed=seeker?92:208;
+        m.vx=dx*speed;
+        m.vy=dy*speed;
+        m.timer=seeker?1:0;
+        m.life=seeker?7.5f:(float)hypot(width,H)/speed;
+        rocks.add(m);
+    }
+
+    void guideWarhead(Body m,float dt) {
+        float steering=max(0,dt-m.timer);
+        m.timer=max(0,m.timer-dt);
+        if(!m.guided || steering<=.00001f) return;
+        float desired=(float)atan2(delta(ship.y-m.y,H),delta(ship.x-m.x,width));
+        float turn=delta(desired-m.angle,(float)(2*PI));
+        float limit=SEEK_TURN*steering;
+        m.angle+=max(-limit,min(limit,turn));
+        float speed=min(150,(float)hypot(m.vx,m.vy)+72*steering);
+        m.vx=speed*(float)cos(m.angle);
+        m.vy=speed*(float)sin(m.angle);
+    }
+
+    void clearWarheads() {
+        for(int i=rocks.size()-1;i>=0;i--) {
+            Body m=rocks.get(i);
+            if(m.kind==WARHEAD && (boss==null || m.life<=0)) destroy(m);
+        }
+    }
+
     void ram(float dt) {
         int stage=boss.hp<=bossHealth*.35f?3:boss.hp<=bossHealth*.70f?2:1;
         if(stage>phase) {
@@ -1144,8 +1224,15 @@ class Arena {
             panel.r=54;
             explode(boss,84);
             burst(boss,48,2);
-            sound(ALARM,boss.x,1.2f);
-            boss.timer=.92f;
+            if(!janus || phase!=3) sound(ALARM,boss.x,1.2f);
+            if(janus && phase==3) {
+                broadsides=true;
+                launchDelay=.95f;
+            } else if(!janus) boss.timer=.92f;
+        }
+        if(janus) {
+            huntJanus(dt);
+            return;
         }
         if(phase>=2 && boss.timer>0 && (boss.timer-=dt)<=0) {
             Body drone=new Body();
@@ -1277,7 +1364,7 @@ class Arena {
             return;
         }
         hits++;
-        hull=max(0,hull-(b==boss || b.kind==1?2:1));
+        hull=max(0,hull-(b==boss || b.kind==1 || (b.kind==WARHEAD && !b.guided)?2:1));
         shake = 13;
         grace = 2.7f;
         comboTime = 0;
@@ -1331,7 +1418,7 @@ class Arena {
                 arriveHunter(INTERCEPTOR);
                 arriveHunter(SCARAB);
                 arriveHunter(3);
-            } else if(!titan) arrive(0);
+            } else if(!titan && !janus) arrive(0);
             if(sector%5==0) arrive(BOSS);
             if(sector==10) power[MISSILE]=8;
             grace=2;
@@ -1377,16 +1464,16 @@ class Arena {
             if(squad==STAR) arrive(STAR);
             else arriveHunter(sector%4==3?3:4);
         }
-        if(power[MISSILE]>0 && missileDelay<=0) {
+        if(firing && power[MISSILE]>0 && missileDelay<=0) {
             int spread=tier(MISSILE)==3?1:0;
             for(int j=-spread;j<=spread;j++) {
-            Body missile=new Body();
-            missile.x=ship.x;
-            missile.y=ship.y;
-            missile.kind=MISSILE;
-            missile.angle=ship.angle+j*.62f;
-            missile.life=2.6f;
-            shots.add(missile);
+                Body missile=new Body();
+                missile.x=ship.x;
+                missile.y=ship.y;
+                missile.kind=MISSILE;
+                missile.angle=ship.angle+j*.62f;
+                missile.life=2.6f;
+                shots.add(missile);
             }
             sound(JET,ship.x,1);
             feedback(9);
@@ -1454,6 +1541,11 @@ class Arena {
         for(int i=0; i<rocks.size(); i++) {
             Body b = rocks.get(i);
             if(b==cargo) continue;
+            if(b.kind==WARHEAD) {
+                guideWarhead(b,dt);
+                b.move(dt,width);
+                continue;
+            }
             b.move(dt,width);
             if(b.entering) continue;
             if(b.kind<STAR) b.timer-=dt;
@@ -1492,7 +1584,7 @@ class Arena {
             }
             for(int j=0;j<i;j++) {
                 Body other=rocks.get(j);
-                if(other.entering || b==boss || other==boss) continue;
+                if(other.kind==WARHEAD || other.entering || b==boss || other==boss) continue;
                 if((b.kind==BOT && other.kind<STAR) || (other.kind==BOT && b.kind<STAR)) continue;
                 collide(b,other);
             }
@@ -1526,7 +1618,7 @@ class Arena {
             for(int j=rocks.size()-1; j>=0; j--) {
                 Body b = rocks.get(j);
                 if(b==s.parent || b.protection>0 || distance(b,s)>b.r*.75f+(s.kind==PLASMA?14:3)) continue;
-                if(!b.entering) {
+                if(!b.entering && b.kind!=WARHEAD) {
                     b.vx += s.vx*9/mass(b);
                     b.vy += s.vy*9/mass(b);
                 }
@@ -1565,10 +1657,16 @@ class Arena {
             }
             if(s.life<=0) shots.remove(i);
         }
+        if(janus) clearWarheads();
         if(titan && boss!=null && !boss.entering && grace<=0 && power[2]<=0 && distance(ship,blade)<72)
             impact(blade);
         if(grace<=0) for(Body b: rocks) {
             if(b==cargo || b.protection>0 || distance(b,ship)>b.r*(b==boss?.87f:.71f)+19) continue;
+            if(b.kind==WARHEAD) {
+                if(power[2]<=0) impact(b);
+                destroy(b);
+                break;
+            }
             if(power[2]>0) {
                 if(b.kind==HUNTER || b==boss) {
                     b.hp-=6;

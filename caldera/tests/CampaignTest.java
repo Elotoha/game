@@ -119,6 +119,7 @@ class CampaignTest extends Arena {
         impact(rocks.get(0));
         assert power[NOVA]==0 && hull==1 && grace>0;
         power[MISSILE]=2;
+        firing=true;
         upgrade(MISSILE);
         assert tier(MISSILE)==3;
         update(STEP);

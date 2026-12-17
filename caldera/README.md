@@ -4,7 +4,7 @@ Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7 avec OpenG
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 3.1](../downloads/caldera-v3.1.apk)
+[Télécharger Caldera 3.2](../downloads/caldera-v3.2.apk)
 
 [Aperçu du rendu 3D hors téléphone, sans interface](hyperspace.mp4)
 
@@ -20,11 +20,11 @@ Tous les dix secteurs, quatre rencontres spéciales reviennent. Avalanche (4) fa
 
 Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2, 3 et 4. Les deux canons latéraux tirent en même temps que le canon principal. À partir du secteur 3, une tourelle lance-flammes rétractable vise la cible la plus proche à portée sur 360° et tire par courtes rafales. Dès le secteur 8, elle tire en continu tant qu’une cible est à portée. Dès le secteur 4, toutes les 4,2 secondes, les émetteurs envoient une onde qui inflige cinq dégâts et repousse les rochers. Les plus gros astéroïdes subissent un seul dégât et 5 % de la poussée habituelle. Ils conservent leur rotation.
 
-Un boss apparaît tous les cinq secteurs. Le Colosse alterne avec Glacier, qui émet une onde avant sa charge. À partir du secteur 10, un traqueur peut le rejoindre. Le couloir rouge annonce sa charge. Écarte-toi latéralement pour éviter de perdre deux points de coque. Sa destruction rapporte 5 000 points et répare un point de coque.
+Un boss apparaît tous les cinq secteurs. Aux secteurs ordinaires de boss, le Colosse alterne avec Glacier, qui émet une onde avant sa charge. À partir du secteur 10, un traqueur peut le rejoindre. Le couloir rouge annonce sa charge. Écarte-toi latéralement pour éviter de perdre deux points de coque. Sa destruction rapporte 5 000 points et répare un point de coque.
 
 Tous les quinze secteurs, le Titan arrive seul. Il détache une plaque de blindage qui file vers toi puis revient. Reste hors de sa trajectoire au retour. Quatre capsules se libèrent à mesure que le Titan perd ses 570 points de vie. Chaque boss détruit laisse une capsule NOVA.
 
-Détruis toutes les cibles avant la fin du compte à rebours. La limite passe de 42 à 30 secondes dans les secteurs ordinaires. Les boss disposent de 48 secondes, sauf le Titan qui en a 59. À zéro, un traqueur rejoint les cibles restantes, ou deux à partir du secteur 8. Détruis-les pour passer au secteur suivant, sans nouvelle limite de temps. Les destructions espacées de moins de 2,4 secondes multiplient le score jusqu’à ×8.
+Détruis toutes les cibles avant la fin du compte à rebours. La limite passe de 42 à 30 secondes dans les secteurs ordinaires. Les boss disposent de 48 secondes, sauf le Titan et Janus qui en ont 59. À zéro, un traqueur rejoint les cibles restantes, ou deux à partir du secteur 8. Détruis-les pour passer au secteur suivant, sans nouvelle limite de temps. Les destructions espacées de moins de 2,4 secondes multiplient le score jusqu’à ×8.
 
 - Le Traqueur indique sa trajectoire avant de charger. Esquive sur le côté puis profite de son ralentissement pour riposter.
 - La Vipère zigzague puis ralentit brièvement.
@@ -43,7 +43,7 @@ Approche-toi des capsules pour les attirer. Les effets peuvent se cumuler.
 - » double la cadence pendant 9 secondes.
 - L active le laser pendant 9 secondes. Maintiens le rayon sur la même cible pour augmenter sa puissance. Si tu perds la cible, maintiens le tir et retrouve-la dans les deux secondes pour conserver la charge. Le cercle doré indique le délai restant. Si tu gardes le bouton enfoncé, le laser repart une demi-seconde après son extinction. Laser et plasma se remplacent mutuellement.
 - P lance des boules de plasma à courte portée pendant 9 secondes.
-- ▲ lance automatiquement des missiles guidés pendant 9 secondes. Dès le secteur 6, la cadence augmente.
+- ▲ arme les missiles guidés pendant 9 secondes. Maintiens le tir pour les lancer. Relâcher coupe les prochains départs, les missiles déjà en vol continuent à poursuivre leur cible. Dès le secteur 6, la cadence augmente.
 - ★ appelle NOVA pendant 20 secondes. Ce compagnon orbite autour du vaisseau et vise les menaces proches, même quand tu ne tires pas. Une nouvelle capsule renouvelle la durée.
 - ◈ protège la coque et endommage les roches au contact pendant 4 secondes.
 - + répare un point de coque.
@@ -107,6 +107,13 @@ Les missiles, le laser, le feu continu, les ondes, la surcharge et les salves de
 
 Pour recréer Pursuit, exécuter `python pursuit.py` avec NumPy, SciPy et FFmpeg.
 
+## 3.2 · Janus
+
+Janus apparaît seul au secteur 20 puis tous les 30 secteurs. Il te poursuit en permanence et accélère à mesure que sa coque se fissure. Les chevrons signalent les lanceurs qui vont tirer.
+
+- Son missile arrière part à l’opposé de ton vaisseau et peut revenir par l’autre bord. Il encaisse 12 impacts simples et retire deux points de coque.
+- À 35 % de coque restante, Janus alterne les tirs arrière avec des paires de missiles perpendiculaires. Chacun supporte six impacts simples. Le cercle doré décompte une seconde de vol rectiligne. Les arcs rouges marquent le passage au guidage, limité à 68° par seconde. Dévie au dernier moment pour forcer le missile à dépasser ta position.
+
 ## Tests de simulation
 Avec un JDK, depuis ce répertoire, exécuter dans un terminal
 
@@ -116,4 +123,5 @@ javac -d "$out" Arena.java tests/*.java
 java -ea -cp "$out" fr.elotoha.caldera.DiamondTest
 java -ea -cp "$out" fr.elotoha.caldera.CampaignTest
 java -ea -cp "$out" fr.elotoha.caldera.PassageTest
+java -ea -cp "$out" fr.elotoha.caldera.JanusTest
 ```

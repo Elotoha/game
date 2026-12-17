@@ -82,13 +82,14 @@ class PassageTest extends Arena {
         banner=.001f;
         update(DT);
         power[MISSILE]=2;
+        firing=true;
         update(DT);
         assert abs(missileDelay-.34f)<.001f;
         upgrade(MISSILE);
         missileDelay=0;
         shots.clear();
         update(DT);
-        assert shots.size()==3 && abs(missileDelay-.69f)<.001f;
+        assert shots.stream().filter(b->b.kind==MISSILE).count()==3 && abs(missileDelay-.69f)<.001f;
     }
 
     public static void main(String[] args) {
