@@ -1,10 +1,12 @@
 # Caldera
 
-Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7.
+Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7 avec OpenGL ES 3.0.
 ![Rotation du diamant](diamond.gif)
 
 
-[Télécharger Caldera 3.0](../downloads/caldera-v3.0.apk)
+[Télécharger Caldera 3.1](../downloads/caldera-v3.1.apk)
+
+[Aperçu du rendu 3D hors téléphone, sans interface](hyperspace.mp4)
 
 Au menu, les flèches autour du secteur permettent de choisir le départ. Le plus haut secteur atteint est sauvegardé localement dès son arrivée. Installe les mises à jour par-dessus la version existante pour conserver cette progression. La 1.4 ne mémorisait pas le secteur. La première migration depuis une ancienne version débloque donc les secteurs 1 à 7. Un départ depuis un secteur remet le score à zéro et fournit les équipements correspondants.
 
@@ -14,7 +16,7 @@ Sur la moitié gauche, pose le pouce puis déplace-le pour appliquer une poussé
 
 Chaque secteur a un thème (magma, cristal ou basalte). Une double sonnerie annonce les arrivées par les bords. Les roches bleues sont plus rapides et enlèvent deux points de coque. Les gros astéroïdes demandent 20 impacts simples en gris, 40 en bleu et 80 en or. Les fragments gardent les mêmes rapports de résistance. Les fragments sont protégés pendant 0,58 seconde. Les étoiles arrivent en formation de trois puis quatre dans les secteurs pairs ordinaires à partir du quatrième.
 
-Tous les dix secteurs, quatre rencontres spéciales reviennent. Avalanche (4) fait entrer cinq rochers gris en quinconce. Essaim (7) réunit des étoiles, un Faucon, un Scarabée et un Sismique sans aucun rocher. Diamant (8) te donne 59 secondes pour briser un seul cristal et ses fragments, avec NOVA pendant 20 secondes et les missiles rapides pendant 9 secondes. À taille égale, le diamant résiste quatre fois plus que l’or (320, 128 puis 64 points de vie). Ruée vers l’or (9) te donne 59 secondes pour détruire trois rochers en or et leurs fragments.
+Tous les dix secteurs, quatre rencontres spéciales reviennent. Avalanche (4) fait entrer cinq rochers gris en quinconce. Essaim (7) réunit des étoiles, un Faucon, un Scarabée et un Sismique sans aucun rocher. Diamant (8) te donne 59 secondes pour briser un seul cristal et ses fragments, avec NOVA pendant 20 secondes, les missiles rapides et le plasma pendant 9 secondes. À taille égale, le diamant résiste quatre fois plus que l’or (320, 128 puis 64 points de vie). Ruée vers l’or (9) te donne 59 secondes pour détruire trois rochers en or et leurs fragments.
 
 Le vaisseau gagne un équipement permanent pour le reste de la partie aux secteurs 2, 3 et 4. Les deux canons latéraux tirent en même temps que le canon principal. À partir du secteur 3, une tourelle lance-flammes rétractable vise la cible la plus proche à portée sur 360° et tire par courtes rafales. Dès le secteur 8, elle tire en continu tant qu’une cible est à portée. Dès le secteur 4, toutes les 4,2 secondes, les émetteurs envoient une onde qui inflige cinq dégâts et repousse les rochers. Les plus gros astéroïdes subissent un seul dégât et 5 % de la poussée habituelle. Ils conservent leur rotation.
 
@@ -41,7 +43,7 @@ Approche-toi des capsules pour les attirer. Les effets peuvent se cumuler.
 - » double la cadence pendant 9 secondes.
 - L active le laser pendant 9 secondes. Maintiens le rayon sur la même cible pour augmenter sa puissance. Si tu perds la cible, maintiens le tir et retrouve-la dans les deux secondes pour conserver la charge. Le cercle doré indique le délai restant. Si tu gardes le bouton enfoncé, le laser repart une demi-seconde après son extinction. Laser et plasma se remplacent mutuellement.
 - P lance des boules de plasma à courte portée pendant 9 secondes.
-- ▲ lance automatiquement des missiles guidés pendant 9 secondes. Dès le secteur 6, la cadence double.
+- ▲ lance automatiquement des missiles guidés pendant 9 secondes. Dès le secteur 6, la cadence augmente.
 - ★ appelle NOVA pendant 20 secondes. Ce compagnon orbite autour du vaisseau et vise les menaces proches, même quand tu ne tires pas. Une nouvelle capsule renouvelle la durée.
 - ◈ protège la coque et endommage les roches au contact pendant 4 secondes.
 - + répare un point de coque.
@@ -76,7 +78,7 @@ Reprendre un bonus offensif actif le fait progresser jusqu’au niveau III. Dès
 NOVA récupère des capsules, passe au double canon puis se dédouble. Avec un point de coque, le compagnon se sacrifie pour absorber un impact.
 
 ## 2.6 · Boss
-À 70 % et 35 % de coque, un blindage saute, un drone est annoncé et le cycle d’attaque accélère. Vise le réacteur exposé à la dernière phase pour doubler les dégâts directs. La carcasse se désintègre en plusieurs explosions pendant un peu plus de deux secondes.
+À 70 % et 35 % de coque, un blindage saute, un drone est annoncé et le cycle d’attaque accélère. Vise le réacteur exposé à la dernière phase pour doubler les dégâts des canons, du plasma ou du laser. La carcasse se désintègre en plusieurs explosions pendant un peu plus de deux secondes.
 
 ## 2.7 · Défis et rangs
 Après les premiers boss viennent Tempête (11), Gravité (12), Convoi royal (13), Champ de mines (16), Marée sismique (21), Survie (22), Apocalypse (23, deux mini-boss) et David et Goliath (26). Le cycle se répète tous les trente secteurs. Survis 45 secondes au secteur 22. Dans le convoi, trois transports passent successivement.
@@ -85,15 +87,23 @@ Chaque seconde restante vaut 100 points, une coque sans impact en rapporte 5 000
 ## 2.8 · Commandes
 Ouvre Réglages depuis l’accueil ou la pause pour ajuster les volumes de la musique, des effets et des voix, les vibrations, la rotation, la taille des joysticks, le mode gaucher et l’assistance à la visée. Le chevron indique la dérive. Sur une manette Android, le stick gauche pilote et le droit vise et tire. A et R1 tirent, Start lance la partie ou bascule la pause.
 
-## 3.0 · Hyperespace
-À la fin de chaque secteur de boss, garde la direction pour déplacer le vaisseau dans le tunnel et maintiens le tir pour briser les obstacles. La musique Pursuit dure vingt secondes. Chaque anneau rapporte 500 points et rétablit une unité d’avance. Chaque rocher détruit rapporte 250 points. Les parois et les collisions réduisent l’avance. Si elle tombe à zéro, le portail de secours conserve le secteur débloqué, le score antérieur et la coque.
+## 3.1 · Commandes et équilibrage
+
+Depuis l’accueil, touche **Entraînement / 3D** pour piloter sans modifier la campagne ni le record. Oriente le joystick de poussée dans le plan du tunnel. Relâche pour freiner. Le réticule indique où passera le centre du vaisseau dans le plan du prochain anneau. L’anneau passe du doré au vert lorsque tu es aligné. Les obstacles rouges se détruisent en maintenant le tir. L’avertissement d’impact signale les rochers sur ta trajectoire.
+
+Le décor, les anneaux, les obstacles, les tirs et le vaisseau sont des maillages rendus par OpenGL ES 3.0 avec une caméra de poursuite et un tampon de profondeur. Le HUD reste en surimpression Android.
+
+Les missiles, le laser, le feu continu, les ondes, la surcharge et les salves de NOVA sont moins puissants qu’en 3.0. Le plasma conserve ses dégâts contre le diamant. Les secteurs Diamant et David et Goliath le fournissent au départ.
+
+## Hyperespace
+À la fin de chaque secteur de boss, garde la direction pour déplacer le vaisseau dans le tunnel et maintiens le tir pour briser les obstacles. La musique Pursuit dure vingt secondes. Chaque anneau rapporte 500 points, plus 50 par passage consécutif supplémentaire dans la limite de 250, et rétablit une unité d’avance. Chaque rocher détruit rapporte 250 points. Les parois et les collisions réduisent l’avance. Si elle tombe à zéro, le portail de secours conserve le secteur débloqué, le score antérieur et la coque.
 
 | Anneaux franchis | Gain supplémentaire |
 |---|---|
-| 3 | Missiles |
-| 6 | NOVA |
-| 10 | NOVA III |
-| 14 | Un point de réparation |
+| 5 | Missiles pendant 6 secondes |
+| 9 | NOVA pendant 12 secondes |
+| 14 | NOVA III |
+| 17 | Un point de réparation |
 
 Pour recréer Pursuit, exécuter `python pursuit.py` avec NumPy, SciPy et FFmpeg.
 
@@ -105,4 +115,5 @@ out=$(mktemp -d)
 javac -d "$out" Arena.java tests/*.java
 java -ea -cp "$out" fr.elotoha.caldera.DiamondTest
 java -ea -cp "$out" fr.elotoha.caldera.CampaignTest
+java -ea -cp "$out" fr.elotoha.caldera.PassageTest
 ```

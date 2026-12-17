@@ -140,7 +140,7 @@ class Arena {
         ship.vx = ship.vy = cooldown = comboTime = shake = 0;
         hull = 5;
         engine=min(3,(level-1)/2);
-        warp.active=launch=false;
+        practice=warp.active=launch=false;
         exitTitle=recap=0;
         wreck=null;
         collapse=detached=0;
@@ -171,44 +171,66 @@ class Arena {
     int convoys;
     void award(int level,int rating) {}
 
-    // Coordinates in tunnel radii. z=0 is the plane of the ship.
+    // The flight plane is z=0. Distances use the radius of the conduit.
     static class Passage {
+        static final float WALL=.87f, HITBOX=.084f, SHOT=.031f;
         final ArrayList<Body> gates=new ArrayList<>(), bolts=new ArrayList<>();
-        float x,y,vx,vy,time,delay,flash,hitX,hitY,hitZ,wall;
-        int rings,energy,points;
+        float x,y,vx,vy,time,delay,flash,hitX,hitY,hitZ,wall,success,travel;
+        int rings,energy,points,chain;
         boolean active;
+
+        static float path(float t) {return 3.1f*t+.028f*t*t;}
+        static boolean aligned(Body o,float x,float y) {
+            float r=o.r+(o.kind==0?0:HITBOX);
+            return hypot(x-o.x,y-o.y)<=r;
+        }
         void begin(int sector) {
             active=true;
-            x=y=vx=vy=time=delay=flash=wall=0;
+            x=y=vx=vy=time=delay=flash=wall=success=travel=0;
             energy=5;
-            points=rings=0;
+            points=rings=chain=0;
             gates.clear();
             bolts.clear();
-            for(int i=0;i<36;i++) {
-                Body o=new Body();
-                double angle=i*.92+sector*.39;
-                float r=.32f+.27f*(float)abs(sin(i*1.16));
-                o.x=r*(float)cos(angle);
-                o.y=r*(float)sin(angle);
-                o.kind=i%2;
-                if(o.kind==1) {
-                    o.x*=-.68f;
-                    o.y*=-.68f;
-                }
-                o.life=5.1f+i*1.49f;
-                o.r=o.kind==0?.32f:.215f;
-                gates.add(o);
+            // The ring route is continuous. A rock guards a shortcut between
+            // two rings, never the opening itself.
+            for(int i=0;i<18;i++) {
+                float t=1.86f+i*1.04f;
+                double a=sector*.31+i*.91+sin(i*.67)*.68;
+                float r=.39f+.17f*(float)abs(sin(i*.86));
+                Body gate=new Body();
+                gate.x=r*(float)cos(a);
+                gate.y=r*(float)sin(a);
+                gate.life=path(t);
+                gate.r=i<4?.339f:.296f;
+                gates.add(gate);
+                if(i==17) break;
+                Body obstacle=new Body();
+                obstacle.kind=1;
+                obstacle.life=path(t+.52f);
+                obstacle.angle=(float)a;
+                float drift=i%3==0?.33f:i%3==1?-.22f:.11f;
+                obstacle.x=drift*(float)cos(a+.57);
+                obstacle.y=drift*(float)sin(a+.57);
+                obstacle.r=.17f+.011f*(i%4);
+                gates.add(obstacle);
             }
         }
     }
     final Passage warp=new Passage();
-    boolean launch;
+    boolean launch,practice;
     float exitTitle;
+
+    void train() {
+        start(1);
+        practice=true;
+        warp.begin(5);
+    }
 
     void loseSpeed() {
         if(warp.wall>0) return;
         warp.wall=.68f;
         warp.energy--;
+        warp.chain=0;
         sound(HIT,width/2,.84f);
         feedback(60);
     }
@@ -217,16 +239,21 @@ class Arena {
         Passage p=warp;
         p.time+=dt;
         p.flash-=dt;
+        p.success-=dt;
         p.delay-=dt;
         p.wall-=dt;
-        p.vx+=(thrustX*1.96f-p.vx)*dt*7;
-        p.vy+=(thrustY*1.96f-p.vy)*dt*7;
+        // A damped stick with additional braking on release avoids overshoot.
+        float magnitude=(float)hypot(thrustX,thrustY);
+        float speed=1.64f/max(1,magnitude);
+        float k=1-(float)exp(-(magnitude<.1f?17:10)*dt);
+        p.vx+=(thrustX*speed-p.vx)*k;
+        p.vy+=(thrustY*speed-p.vy)*k;
         p.x+=dt*p.vx;
         p.y+=dt*p.vy;
         float dist=(float)hypot(p.x,p.y);
-        if(dist>.91f) {
-            p.x*=.88f/dist;
-            p.y*=.88f/dist;
+        if(dist>Passage.WALL) {
+            p.x*=.84f/dist;
+            p.y*=.84f/dist;
             p.vx=-p.x;
             p.vy=-p.y;
             loseSpeed();
@@ -235,23 +262,29 @@ class Arena {
             Body bolt=new Body();
             bolt.x=p.x;
             bolt.y=p.y;
-            bolt.life=0;
             p.bolts.add(bolt);
             sound(FIRE,width/2+p.x*220,1.26f);
-            p.delay=.13f;
+            p.delay=.17f;
         }
-        float advance=dt*(2.45f+p.time*.052f);
+        float advance=Passage.path(p.time)-p.travel;
+        p.travel+=advance;
+        p.hitZ-=advance;
         for(int i=p.bolts.size()-1;i>=0;i--) {
             Body bolt=p.bolts.get(i);
-            bolt.life+=dt*8;
+            bolt.life+=dt*10;
             if(bolt.life>11) p.bolts.remove(i);
         }
-        for(int i=p.gates.size()-1;i>=0;i--) {
+        // Resolve nearest first. Keep cleared gates visible behind the ship.
+        for(int i=0;i<p.gates.size();i++) {
             Body o=p.gates.get(i);
             o.life-=advance;
-            if(o.kind==1) for(int j=p.bolts.size()-1;j>=0;j--) {
+            if(o.life< -1.65f) {p.gates.remove(i--);continue;}
+            if(o.life+advance<=0) continue;
+            if(o.kind==1) for(int j=0;j<p.bolts.size();j++) {
                 Body bolt=p.bolts.get(j);
-                if(abs(o.life-bolt.life)<.16f && hypot(o.x-bolt.x,o.y-bolt.y)<.26) {
+                float dz=o.life-bolt.life;
+                if(dz>o.r+Passage.SHOT) break;
+                if(hypot(hypot(o.x-bolt.x,o.y-bolt.y),dz)<o.r+Passage.SHOT+(assist?.055f:0)) {
                     p.bolts.remove(j);
                     p.hitX=o.x;
                     p.hitY=o.y;
@@ -263,28 +296,30 @@ class Arena {
                     break;
                 }
             }
-            if(o.kind<0) p.gates.remove(i);
+            if(o.kind<0) p.gates.remove(i--);
             else if(o.life<=0) {
-                if(hypot(p.x-o.x,p.y-o.y)<o.r+(o.kind==1?.09f:0)) {
+                if(Passage.aligned(o,p.x,p.y)) {
                     if(o.kind==0) {
                         p.rings++;
-                        p.points+=500;
+                        p.success=.36f;
+                        p.chain++;
+                        p.points+=500+50*min(5,p.chain-1);
                         p.energy=min(5,p.energy+1);
                         sound(ALARM,width/2,1.61f);
                     } else loseSpeed();
-                }
-                p.gates.remove(i);
+                } else if(o.kind==0) p.chain=0;
             }
         }
         if(p.time>=20-.0005f || p.energy<=0) {
             p.active=false;
+            if(practice) return;
             exitTitle=1.6f;
             if(p.energy>0) {
                 score+=p.points;
-                if(p.rings>=3) power[MISSILE]=9;
-                if(p.rings>=6) { power[NOVA]=20; escort(0); }
-                if(p.rings>=10) upgrades[NOVA]=3;
-                if(p.rings>=14) hull=min(5,hull+1);
+                if(p.rings>=5) power[MISSILE]=6;
+                if(p.rings>=9) { power[NOVA]=12; escort(0); }
+                if(p.rings>=14) upgrades[NOVA]=3;
+                if(p.rings>=17) hull=min(5,hull+1);
             } else sound(COLLAPSE,width/2,.87f);
             sectorScore=score;
             signal();
@@ -330,8 +365,6 @@ class Arena {
             case GOLIATH:
                 arrive(0);
                 swarm(8);
-                power[NOVA]=20;
-                power[MISSILE]=9;
                 break;
             case GRAVITY_WELL:
                 arriveHunter(2);
@@ -753,7 +786,7 @@ class Arena {
         novaDelay-=dt;
         companion(nova,orbit);
         if(tier(NOVA)==3) companion(twin,orbit+(float)PI);
-        if(novaDelay<=0 && !incoming) novaDelay=.24f;
+        if(novaDelay<=0 && !incoming) novaDelay=tier(NOVA)==3?.48f:tier(NOVA)==2?.29f:.30f;
     }
 
     void companion(Body n,float phase) {
@@ -966,9 +999,9 @@ class Arena {
                 shots.add(shard);
             }
         }
-        beamDamage+=dt*(2+89*beamCharge*beamCharge);
+        beamDamage+=dt*(2+55*beamCharge*beamCharge);
         if(beamDamage>=1) {
-            if(tier(LASER)==3 && closest.timer<=0 && closest.kind<STAR) {arc(closest,3,2);closest.timer=.16f;}
+            if(tier(LASER)==3 && closest.timer<=0 && closest.kind<STAR) {arc(closest,2,2);closest.timer=.24f;}
             boolean core=closest==boss && phase==3 &&
                 abs((closest.x-ship.x)*dy-(closest.y-ship.y)*dx)<36;
             closest.hp-=(int)beamDamage*(core?2:1);
@@ -1180,7 +1213,7 @@ class Arena {
         float travel=max(0,nearest-24)/340;
         flameAngle=(float)atan2(dy+(target.vy-ship.vy)*travel,dx+(target.vx-ship.vx)*travel);
         if(continuousFlame || burstLeft==0) burstLeft=.34f;
-        flameDelay=burstLeft>.08f?.075f:1.7f;
+        flameDelay=burstLeft>.08f?(continuousFlame?.105f:.09f):1.7f;
         Body fire=new Body();
         fire.kind=FLAME;
         fire.angle=flameAngle;
@@ -1218,7 +1251,7 @@ class Arena {
             float d=distance(b,pulse);
             if(b.lastWave==waveId || b.protection>0 || d>pulse.r+b.r*.75f) continue;
             b.lastWave=waveId;
-            if(sector>=16 && (b.kind==HUNTER || b.kind==STAR)) b.stun=.82f;
+            if(sector>=16 && (b.kind==HUNTER || b.kind==STAR)) b.stun=.45f;
             boolean massive=b.kind<STAR && b.r>65;
             b.flash=massive?.035f:.1f;
             if(!b.entering && b.kind<STAR) {
@@ -1228,7 +1261,7 @@ class Arena {
                 b.vy+=delta(b.y-pulse.y,H)*push;
                 if(!massive) b.spin*=-1;
             }
-            b.hp-=massive?1:5;
+            b.hp-=massive?1:sector>=11?2:4;
             if(b.hp<=0) destroy(b);
         }
         if(pulse.r>=300) pulse.r=0;
@@ -1259,6 +1292,7 @@ class Arena {
 
     void update(float dt) {
         if(warp.active) {travel(dt);return;}
+        if(practice) return;
         exitTitle-=dt;
         effects(dt);
         prismTime-=dt;
@@ -1284,9 +1318,11 @@ class Arena {
             }
             incoming=false;
             banner=0;
-            if(encounter==DIAMOND_FIELD) {
+            if(encounter==DIAMOND_FIELD || encounter==GOLIATH) {
                 power[MISSILE]=9;
                 power[NOVA]=20;
+                power[PLASMA]=9;
+                power[LASER]=0;
                 escort(0);
             }
             if(encounter>=STORM) special();
@@ -1297,7 +1333,7 @@ class Arena {
                 arriveHunter(3);
             } else if(!titan) arrive(0);
             if(sector%5==0) arrive(BOSS);
-            if(sector==10) power[MISSILE]=6;
+            if(sector==10) power[MISSILE]=8;
             grace=2;
         }
         if(encounter==CONVOY && cargo==null && cargoDelay<=0 && convoys>0) {
@@ -1354,7 +1390,7 @@ class Arena {
             }
             sound(JET,ship.x,1);
             feedback(9);
-            missileDelay=spread>0?.47f:tier(MISSILE)>=2?.26f:.52f;
+            missileDelay=spread>0?.69f:tier(MISSILE)>=2?.34f:.58f;
         }
         grace -= dt;
         banner -= dt;
@@ -1365,7 +1401,7 @@ class Arena {
         for(int i=0; i<power.length; i++) power[i] -= dt;
         automaticWeapons(dt);
         if (firing && power[LASER]<=0 && cooldown<=0) {
-            cooldown = power[1]>0?.10f:.20f;
+            cooldown = power[1]>0?.135f:.20f;
             shoot(ship.angle,0);
             if(weapons>=1) {
                 shoot(ship.angle+.025f,-24);
@@ -1511,11 +1547,14 @@ class Arena {
                 burst(s,5,b.kind);
                 if(s.kind==PLASMA && tier(PLASMA)>=2) {
                     explode(s,38);
-                    arc(b,3,tier(PLASMA)==3?3:1);
+                    arc(b,1,tier(PLASMA)==3?2:1);
                 }
-                if(s.kind==FLAME && sector>=13 && b.burn<=0) b.burn=1.35f;
-                int damage=s.kind==MISSILE?5:s.kind==PLASMA?4:s.kind==PRISM?6:s.kind==NOVA?2:1;
-                if(b==boss && phase==3) {
+                if(s.kind==FLAME && sector>=13 && b.burn<=0) b.burn=.78f;
+                int damage=s.kind==MISSILE?3:s.kind==PLASMA?2:s.kind==PRISM?4:1;
+                // Keep a lone companion useful. Higher ranks gain barrels, not full damage per barrel.
+                if(s.kind==NOVA && tier(NOVA)==1) damage=2;
+                if(b.kind==DIAMOND && s.kind==PLASMA) damage=4;
+                if(b==boss && phase==3 && (s.kind==0 || s.kind==PLASMA)) {
                     float x=delta(b.x-s.x,width), y=delta(b.y-s.y,H);
                     if(abs(x*s.vy-y*s.vx)<36*hypot(s.vx,s.vy)) damage*=2;
                 }
@@ -1537,7 +1576,7 @@ class Arena {
                     grace=.75f;
                     if(b.hp<=0) destroy(b);
                 } else {
-                    b.hp-=16;
+                    b.hp-=10;
                     b.flash=.13f;
                     grace=.45f;
                     if(b.hp<=0) destroy(b);

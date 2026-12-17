@@ -12,6 +12,8 @@ import static fr.elotoha.caldera.Arena.*;
 
 public class Main extends Activity {
     Flight view;
+    android.opengl.GLSurfaceView gpu;
+    TunnelRenderer tunnelRenderer;
     final String[] titles={"ÉCLIPSE","ORBIT","REDLINE","SEISMIC","COURSE CONTRE LE DESTIN","GRAVITY WELL TOLL","IGNITE THE DRIVE"};
     final MediaPlayer[] tracks=new MediaPlayer[titles.length+2];
     static final int DESTIN=4, GRAVITY=5, IGNITE=6;
@@ -52,7 +54,18 @@ public class Main extends Activity {
             tracks[titles.length+1].setLooping(true);
             selection=getPreferences(0).getInt("track",DESTIN);
             view = new Flight();
-            setContentView(view);
+            android.widget.FrameLayout layers=new android.widget.FrameLayout(this);
+            gpu=new android.opengl.GLSurfaceView(this);
+            gpu.setEGLContextClientVersion(3);
+            gpu.setEGLConfigChooser(8,8,8,0,16,0);
+            gpu.setPreserveEGLContextOnPause(true);
+            tunnelRenderer=new TunnelRenderer(getAssets());
+            gpu.setRenderer(tunnelRenderer);
+            gpu.setRenderMode(android.opengl.GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+            layers.addView(gpu);
+            layers.addView(view);
+            setContentView(layers);
+            view.requestFocus();
         } catch(IOException e) {
             throw new IllegalStateException(e);
         }
@@ -178,6 +191,7 @@ public class Main extends Activity {
 
     protected void onResume() {
         super.onResume();
+        gpu.onResume();
         foreground=true;
         volume();
     }
@@ -186,6 +200,7 @@ public class Main extends Activity {
         foreground=false;
         view.pause();
         volume();
+        gpu.onPause();
         super.onPause();
     }
 
@@ -458,6 +473,12 @@ public class Main extends Activity {
             }
             if(action==MotionEvent.ACTION_DOWN && (mode==0 || mode==2) && y<78 && (mode==0?x<166:x>w-166)) {
                 settings=true;
+                return true;
+            }
+            if(mode==0 && !suspended && action==MotionEvent.ACTION_DOWN && since>.3f && abs(x-w/2)<151 && y<67) {
+                tracks[titles.length+1].seekTo(0);
+                game.train();
+                change(1);
                 return true;
             }
             if(mode==3 && since<1.25f) return true;
@@ -1280,8 +1301,8 @@ public class Main extends Activity {
                     label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
                 if(game.incoming && game.sector==6)
                     label(c,"+  MISSILES RAPIDES",w/2,198,18,gold,false);
-                if(game.incoming && game.encounter==DIAMOND_FIELD)
-                    label(c,"NOVA   +   MISSILES II",w/2,226,18,blue,false);
+                if(game.incoming && (game.encounter==DIAMOND_FIELD || game.encounter==GOLIATH))
+                    label(c,"NOVA   +   MISSILES II   +   PLASMA",w/2,226,18,blue,false);
                 if(game.incoming && game.sector==8)
                     label(c,"+  FLAMMES CONTINUES",w/2,198,18,gold,false);
             }
@@ -1335,6 +1356,11 @@ public class Main extends Activity {
             label(c,mode==3?"IMPACT":"C A L D E R A",w/2,232,min(78,w*.076f),white,true);
             String summary="SECTEUR   "+game.sector+"     /     SCORE   "+game.score;
             if(mode==0 && !suspended) {
+                brush.setColor(0xe510263f);
+                c.drawRoundRect(w/2-145,12,w/2+145,60,12,12,brush);
+                label(c,"ENTRAÎNEMENT   /   3D",w/2,43,17,blue,true);
+                if(game.practice && since<5)
+                    label(c,"ANNEAUX   "+game.warp.rings+" / 18     •     "+(game.warp.energy>0?game.warp.points+" PTS":"PORTAIL DE SECOURS"),w/2,588,15,gold,true);
                 label(c,"RECORD   "+record+"     /     RANG   "+ranks[getPreferences(0).getInt("grade"+chosen,0)],w/2,277,16,blue,false);
                 label(c,highest>1?"‹     SECTEUR   "+chosen+"     ›":"SECTEUR   1",w/2,336,19,white,true);
             } else {
@@ -1464,112 +1490,36 @@ public class Main extends Activity {
             }
         }
 
-        // Perspective projection. The bend tends to zero at the collision plane.
-        float depth(float z) { return 271/(1+z*.51f); }
-        float bendX(float z) {
-            return w/2+114*(float)sin(z*.27)*min(1,z*.52f)*(float)sin(game.warp.time*.83+z*.32);
-        }
-        float bendY(float z) {
-            return H/2+65*(float)sin(z*.29)*min(1,z*.52f)*(float)cos(game.warp.time*.61+z*.3);
-        }
-        final float[] rails=new float[24*4];
-        final Shader throat=new RadialGradient(0,0,1,
-            new int[]{0xffedfaff,0xff47b9ff,0xff245acc,0x00341264},new float[]{0,.12f,.33f,1},Shader.TileMode.CLAMP);
-
-        void tunnel(Canvas c) {
+        void tunnelHud(Canvas c) {
             Passage p=game.warp;
-            float t=p.time, travel=t*2.45f+.026f*t*t;
-            c.drawColor(0xe708021e);
-            c.save();
-            c.translate(bendX(11),bendY(11));
-            c.scale(116,116);
-            brush.setColor(white);
-            brush.setShader(throat);
-            c.drawCircle(0,0,1,brush);
-            brush.setShader(null);
-            c.restore();
-            float lastX=0,lastY=0,lastR=0;
-            for(int j=25;j>=-2;j--) {
-                float z=j*.46f-travel%.46f;
-                float r=depth(z), x=bendX(z), y=bendY(z);
-                int alpha=min(185,(int)(24+r*.7f));
-                if(j<25) {
-                    for(int i=0;i<24;i++) {
-                        double a=i*PI/12+t*.17;
-                        float dx=(float)cos(a),dy=(float)sin(a);
-                        rails[4*i]=lastX+dx*lastR;
-                        rails[4*i+1]=lastY+dy*lastR;
-                        rails[4*i+2]=x+dx*r;
-                        rails[4*i+3]=y+dy*r;
-                    }
-                    brush.setColor(Color.argb(alpha/2,125,133,255));
-                    brush.setStrokeWidth(max(1,r*.009f));
-                    c.drawLines(rails,brush);
-                }
-                boolean pulse=(j+(int)(travel/.46f))%5==0;
-                ring(c,x,y,r,Color.argb(alpha/4,45,91,255),r*.104f);
-                ring(c,x,y,r,Color.argb(alpha,pulse?220:70,pulse?91:187,255),max(1,r*.016f));
-                lastX=x;lastY=y;lastR=r;
+            float t=p.time;
+            if(mode==1 || since<.12f) {
+                tunnelRenderer.submit(p);
+                gpu.requestRender();
             }
-            for(int i=0;i<84;i++) {
-                float z=(i*1.737f+200-travel*2)%9;
-                float r=depth(z);
-                double a=i*1.663+t*.1;
-                float dx=(float)cos(a)*r*.9f,dy=(float)sin(a)*r*.9f;
-                brush.setColor(0x99aadaff);
-                brush.setStrokeWidth(1+r*.006f);
-                c.drawLine(bendX(z)+dx,bendY(z)+dy,bendX(z)+dx*1.19f,bendY(z)+dy*1.19f,brush);
-            }
-            for(int i=p.gates.size()-1;i>=0;i--) {
-                Body o=p.gates.get(i);
-                float z=o.life;
-                if(z>10) continue;
-                float d=depth(z),x=bendX(z)+o.x*d,y=bendY(z)+o.y*d,r=d*o.r;
-                if(o.kind==0) {
-                    c.save();
-                    c.translate(x,y);
-                    ring(c,0,0,r,0x55ffac11,r*.28f);
-                    ring(c,0,0,r,gold,max(2,r*.07f));
-                    arcs(c,r*.86f,white,t*92,8,31);
-                    arcs(c,r*1.13f,gold,-t*62,4,50);
-                    c.restore();
-                } else {
-                    ring(c,x,y,r,0x99ff463a,max(2,r*.18f));
-                    asteroid(c,0,0,x,y,r*1.27f,t*2+o.x,false);
-                }
-            }
-            for(Body bolt:p.bolts) {
-                float z=bolt.life,d=depth(z);
-                brush.setColor(0xff97ffff);
-                brush.setStrokeWidth(2+d*.021f);
-                c.drawLine(bendX(z)+bolt.x*d,bendY(z)+bolt.y*d,
-                    bendX(z+.42f)+bolt.x*depth(z+.42f),bendY(z+.42f)+bolt.y*depth(z+.42f),brush);
-            }
-            if(p.flash>0) {
-                float z=p.hitZ,r=depth(z)*.35f;
-                float x=bendX(z)+p.hitX*depth(z),y=bendY(z)+p.hitY*depth(z);
-                int k=min(35,(int)((.32f-p.flash)*111)),u=k%6*192,v=k/6*192;
-                frame.set(u,v,u+192,v+192);
-                rect.set(x-r,y-r,x+r,y+r);
-                brush.setColor(white);
-                c.drawBitmap(fire,frame,rect,brush);
-            }
-            c.save();
-            c.translate(w/2+p.x*271,H/2+p.y*271);
-            c.rotate(p.vx*16);
-            c.scale(1,.70f+p.vy*.08f);
-            flame(c,-9,24,9,65+12*(float)sin(t*52));
-            flame(c,9,24,9,65+12*(float)cos(t*52));
-            fighter(c,0,0,39,0);
-            c.restore();
             if(p.wall>.43f) c.drawColor(0x44ff381c);
             if(mode!=1) return;
-            label(c,"HYPERESPACE   /   "+(int)ceil(20-t)+" s",w/2,43,22,white,true);
-            label(c,"ANNEAUX   "+p.rings+"    +"+p.points,w/2,71,16,gold,true);
-            label(c,"AVANCE",101,39,14,white,true);
+            brush.setColor(0xdc041322);
+            c.drawRoundRect(w/2-165,10,w/2+165,79,14,14,brush);
+            c.drawRoundRect(20,14,202,79,14,14,brush);
+            label(c,(game.practice?"ESSAI":"HYPERESPACE")+"    "+(int)ceil(20-t)+" s",w/2,39,20,white,true);
+            label(c,p.rings+" / 18    •    "+p.points+" PTS",w/2,65,16,p.success>0?0xff58ffac:gold,true);
+            label(c,"AVANCE",110,39,14,white,true);
             for(int i=0;i<5;i++) {
                 brush.setColor(i>=p.energy?0x6655788b:p.energy<=2?colors[0]:blue);
-                c.drawRoundRect(34+28*i,51,58+28*i,61,3,3,brush);
+                c.drawRoundRect(34+32*i,51,60+32*i,61,3,3,brush);
+            }
+            boolean danger=false;
+            for(Body o:p.gates) {
+                if(o.life>3) break;
+                if(o.life>0 && o.kind==1 && Passage.aligned(o,p.x,p.y)) danger=true;
+            }
+            String hint=danger?"IMPACT   /   TIRE OU DÉVIE":t<3.2f?"VISE LE CENTRE   •   VERT = ALIGNÉ":
+                t<5.4f?"MAINTIENS LE TIR POUR BRISER LES ROCHERS":p.success>0 && p.chain>1?"SÉRIE   ×"+p.chain:null;
+            if(hint!=null) {
+                brush.setColor(0xd4051225);
+                c.drawRoundRect(w/2-201,523,w/2+201,567,12,12,brush);
+                label(c,hint,w/2,551,16,danger?0xffff8862:white,true);
             }
             for(int i=0;i<2;i++) if(fingers[i]>=0) {
                 ring(c,cx[i],cy[i],stickSize,0x7585dfff,2);
@@ -1584,7 +1534,6 @@ public class Main extends Activity {
                 brush.setStyle(Paint.Style.FILL);
                 label(c,"ONDE DE FEU PROCHE",w/2,104,15,colors[0],true);
             }
-            if(t<3) label(c,"TRAVERSE LES ANNEAUX   •   TIRE SUR LES ROCHERS",w/2,533,17,gold,true);
             brush.setColor(white);
             for(int i=0;i<2;i++) c.drawRect(w-64+11*i,24,w-58+11*i,46,brush);
         }
@@ -1602,6 +1551,7 @@ public class Main extends Activity {
                 }
                 int steps=max(1,(int)ceil(dt*120));
                 for(int i=0;i<steps && game.hull>0;i++) game.update(dt/steps);
+                if(game.practice && !game.warp.active) change(0);
                 if(game.sector>highest) {
                     highest=game.sector;
                     getPreferences(0).edit().putInt("highest",highest).apply();
@@ -1616,13 +1566,13 @@ public class Main extends Activity {
             announce();
             mix(dt);
             c.scale(scale,scale);
-            panorama(c,dt);
-            if(mode!=0) {
+            if(mode==0 || !game.warp.active) panorama(c,dt);
+            if(mode!=0 && game.warp.active) tunnelHud(c);
+            else if(mode!=0) {
                 c.drawColor(0x3500091f);
                 c.save();
                 if(mode==1) c.translate(game.shake*(float)sin(time*163),game.shake*(float)cos(time*143));
-                if(game.warp.active) tunnel(c);
-                else playfield(c);
+                playfield(c);
                 c.restore();
             }
             if(mode==1) {if(!game.warp.active) hud(c);}
