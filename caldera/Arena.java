@@ -62,7 +62,10 @@ class Arena {
         return kraken?"KRAKEN":janus?"JANUS":titan?"TITAN":frost?"GLACIER":"COLOSSE";
     }
 
+    boolean abyss() { return sector%30==6 || sector%30==24; }
+
     String sectorTitle() {
+        if(abyss()) return "TROU NOIR";
         if(sector%5==0) return bossName();
         switch(encounter) {
             case STORM:return "TEMPÊTE";
@@ -105,7 +108,7 @@ class Arena {
         float x, y, vx, vy, r, angle, spin, life, flash;
         int kind, hp, maxHp, lastWave, texture;
         float protection, rage, burn, stun;
-        boolean entering, guided, krakenHull, janusHull;
+        boolean singularity, entering, guided, krakenHull, janusHull;
         Body parent, drone;
         float chargeTime, chargeAngle, timer;
         int variant;
@@ -226,10 +229,18 @@ class Arena {
     boolean launch,practice;
     float exitTitle;
 
-    void train() {
+    static int checkpointCount(int highest) {
+        return 1+highest/10+(highest>1 && highest%10!=0?1:0);
+    }
+    static int checkpoint(int highest,int index) {
+        return index==0?1:min(highest,index*10);
+    }
+
+    void train() { train(1); }
+    void train(int level) {
         start(1);
         practice=true;
-        warp.begin(5);
+        warp.begin(level==1?5:level);
     }
 
     void loseSpeed() {
@@ -333,7 +344,10 @@ class Arena {
     }
 
     void startDuel() {
-        start(25);
+        startChallenge(25);
+    }
+    void startChallenge(int level) {
+        start(level);
         duel=true;
     }
 
@@ -479,6 +493,7 @@ class Arena {
         shake=0;
         if(encounter==SURVIVE || encounter==CONVOY) remaining=45;
         if(encounter==GOLIATH || encounter==TWINS || encounter==TIDE) remaining=59;
+        if(abyss()) remaining=49;
         if(recap<=0) signal();
     }
 
@@ -522,7 +537,8 @@ class Arena {
             if(!enemy && encounter==GOLD_FIELD) b.kind=2;
             if(!enemy && (encounter==DIAMOND_FIELD || encounter==GOLIATH)) b.kind=DIAMOND;
             if(!enemy && encounter==TIDE) b.kind=2;
-            float speed = enemy?163:(32+min(40,sector*4))*(b.kind==1?1.55f:1);
+            if(!enemy && abyss() && i==0) b.singularity=true;
+            float speed = b.singularity?45:enemy?163:(32+min(40,sector*4))*(b.kind==1?1.55f:1);
             double direction = atan2(H/2-b.y,width/2-b.x);
             b.vx = speed*(float)cos(direction);
             b.vy = speed*(float)sin(direction);
@@ -554,7 +570,7 @@ class Arena {
     void rock(Body b, float radius) {
         b.r = radius;
         int strength = radius>65?20:radius>35?8:4;
-        int hardness=b.kind==DIAMOND?16:b.kind==2?4:b.kind==1?2:1;
+        int hardness=b.singularity?2:b.kind==DIAMOND?16:b.kind==2?4:b.kind==1?2:1;
         b.hp = b.kind==STAR?14:strength*hardness;
         b.maxHp=b.hp;
         b.angle = random.nextFloat()*6.28f;
@@ -775,6 +791,7 @@ class Arena {
             child.vx = b.vx+dx*76;
             child.vy = b.vy+dy*76;
             child.kind = b.kind;
+            child.singularity=b.singularity;
             child.protection = .58f;
             rock(child,b.r*(b.kind==0?.48f+random.nextFloat()*.13f:.54f));
         }
@@ -904,6 +921,35 @@ class Arena {
 
     float sensitivity=1;
     boolean assist;
+    // Softened radial acceleration, with a finite range and no velocity jump at the edge.
+    void attract(Body source,Body target,float strength,float dt) {
+        float x=source.x-target.x,y=source.y-target.y;
+        if(!source.entering && !target.entering) {
+            x=delta(x,width);
+            y=delta(y,H);
+        }
+        float d=(float)hypot(x,y),range=90+source.r*3.25f;
+        if(d>=range || d<.001f) return;
+        float falloff=1-d/range;
+        float a=strength*source.r*source.r*.060f*falloff*falloff*dt/d;
+        target.vx+=x*a;
+        target.vy+=y*a;
+    }
+
+    void gravity(float dt) {
+        for(int i=0;i<rocks.size();i++) {
+            Body well=rocks.get(i);
+            if(!well.singularity || well.protection>0) continue;
+            attract(well,ship,1,dt);
+            for(int j=0;j<rocks.size();j++) {
+                Body b=rocks.get(j);
+                if(b!=well && b.kind<STAR && !b.entering && b.protection<=0)
+                    attract(well,b,min(1,38/b.r),dt);
+            }
+            for(int j=0;j<shots.size();j++) attract(well,shots.get(j),1.45f,dt);
+        }
+    }
+
     void pilot(float dt) {
         float rotation=(3.4f+engine*1.6f)*dt*sensitivity;
         float adjusted=aim;
@@ -1437,6 +1483,7 @@ class Arena {
         exitTitle-=dt;
         effects(dt);
         prismTime-=dt;
+        gravity(dt);
         pilot(dt);
         if(power[NOVA]>0) escort(dt);
         rumbleDelay-=dt;

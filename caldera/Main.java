@@ -211,7 +211,8 @@ public class Main extends Activity {
     }
 
     public void onBackPressed() {
-        if(view.settings) view.settings=false;
+        if(view.picker) view.picker=false;
+        else if(view.settings) view.settings=false;
         else if(view.mode==1) view.pause();
         else if(view.mode!=0) view.change(0);
         else finish();
@@ -249,7 +250,8 @@ public class Main extends Activity {
         final Rect shipTile=new Rect(627,627,1254,1254);
         final Typeface face = Typeface.create("sans-serif-black",Typeface.ITALIC);
         final Typeface small = Typeface.create("sans-serif-medium",0);
-        int highest, chosen;
+        int highest, chosen, page;
+        boolean picker, course;
         boolean suspended;
         int mode, record=getPreferences(0).getInt("record",0);
         float scale, w, time, since;
@@ -438,7 +440,7 @@ public class Main extends Activity {
         }
 
         void restart() {
-            if(mode==3 && game.duel) game.startDuel();
+            if(mode==3 && game.duel) game.startChallenge(game.sector);
             else game.start(mode==0?chosen:game.sector);
         }
 
@@ -446,6 +448,7 @@ public class Main extends Activity {
         public boolean onKeyDown(int key,KeyEvent e) {
             if(!e.isFromSource(InputDevice.SOURCE_GAMEPAD)) return super.onKeyDown(key,e);
             if(e.getRepeatCount()!=0) return true;
+            if(picker) {picker=false;return true;}
             if(settings) {settings=false;return true;}
             if(key==KeyEvent.KEYCODE_BUTTON_START || key==KeyEvent.KEYCODE_BUTTON_A && mode!=1) {
                 if(mode==1) pause();
@@ -475,6 +478,15 @@ public class Main extends Activity {
             int action=e.getActionMasked(), index=e.getActionIndex();
             int id=e.getPointerId(index);
             float x=e.getX(index)/scale, y=e.getY(index)/scale;
+            if(picker) {
+                if(action==MotionEvent.ACTION_DOWN) pick(x-w/2,y);
+                return true;
+            }
+            if(mode==2 && action==MotionEvent.ACTION_DOWN && abs(x-w/2)<162 && abs(y-541)<27) {
+                change(0);
+                suspended=false;
+                return true;
+            }
             if(settings) {
                 if(action==MotionEvent.ACTION_DOWN) adjust(x,y);
                 return true;
@@ -487,16 +499,13 @@ public class Main extends Activity {
                 if(x>w/2) {
                     game.startDuel();
                     change(1);
-                    return true;
-                }
-                tracks[titles.length+1].seekTo(0);
-                game.train();
-                change(1);
+                } else openPicker(true);
                 return true;
             }
             if(mode==3 && since<1.25f) return true;
             if(action==MotionEvent.ACTION_DOWN && mode==0 && !suspended && abs(y-329)<25 && abs(x-w/2)<185) {
-                chosen=1+(chosen-1+(x<w/2?highest-1:1))%highest;
+                if(abs(x-w/2)<105) openPicker(false);
+                else chosen=1+(chosen-1+(x<w/2?highest-1:1))%highest;
                 return true;
             }
             if(action==MotionEvent.ACTION_DOWN && mode==0 && abs(y-462)<27 && abs(x-w/2)<185) {
@@ -1168,6 +1177,7 @@ public class Main extends Activity {
             Body ship=game.ship;
             for(Body b:game.rocks) {
                 if(b.kind>STAR && !b.krakenHull) drawBody(c,b,false);
+                if(b.singularity) continue;
                 if(b.kind<STAR && b.protection>0) ring(c,b.x,b.y,b.r*.9f,0x99ffffff,1.6f);
                 if(b.burn>0) flame(c,b.x,b.y,10,32);
                 if(b.stun>0) ring(c,b.x,b.y,b.r,blue,2);
@@ -1314,6 +1324,8 @@ public class Main extends Activity {
                     label(c,"+  "+Arena.modules[game.weapons],w/2,198,18,gold,false);
                 if(game.incoming && game.kraken)
                     label(c,"BRISE LE BOUCLIER BLEU ET VISE LE CŒUR",w/2,203,17,blue,false);
+                if(game.incoming && game.abyss())
+                    label(c,"GRAVITÉ FORTE   /   GARDE TES DISTANCES",w/2,232,16,blue,false);
                 if(game.incoming && game.sector==6)
                     label(c,"+  MISSILES RAPIDES",w/2,198,18,gold,false);
                 if(game.incoming && (game.encounter==DIAMOND_FIELD || game.encounter==GOLIATH))
@@ -1365,7 +1377,69 @@ public class Main extends Activity {
             }
         }
 
+        void openPicker(boolean inTunnel) {
+            picker=true;
+            course=inTunnel;
+            page=0;
+        }
+
+        void pick(float x,float y) {
+            if(abs(x)>303 || y<60 || y>540) {picker=false;return;}
+            if(abs(y-493)<28) {
+                if(abs(x)<96) picker=false;
+                else page=max(0,min((checkpointCount(highest)-1)/12,page+(x<0?-1:1)));
+                return;
+            }
+            if(abs(y-409)<31) {
+                picker=false;
+                if(x<0) game.startChallenge(6);
+                else game.start(highest);
+                change(1);
+                return;
+            }
+            for(int i=0;i<12 && page*12+i<checkpointCount(highest);i++) {
+                if(abs(x-((i%4)*140-210))>65 || abs(y-(182+69*(i/4)))>29) continue;
+                int level=checkpoint(highest,page*12+i);
+                picker=false;
+                if(course) {
+                    tracks[titles.length+1].seekTo(0);
+                    game.train(level);
+                } else game.start(level);
+                change(1);
+                return;
+            }
+        }
+
+        void pickerPanel(Canvas c) {
+            c.drawColor(0xa1030711);
+            c.save();
+            c.translate(w/2,0);
+            brush.setColor(0xf7091931);
+            c.drawRoundRect(-303,60,303,540,24,24,brush);
+            label(c,course?"COURSE 3D":"SECTEURS",0,106,26,white,true);
+            label(c,course?"Entraînement • Choisis ton parcours":"Choisis le secteur de départ",0,135,16,blue,false);
+            int count=checkpointCount(highest);
+            for(int i=0;i<12 && page*12+i<count;i++) {
+                int level=checkpoint(highest,page*12+i);
+                float x=(i%4)*140-210,y=182+69*(i/4);
+                brush.setColor(level==highest?0xff58422c:0xff173957);
+                c.drawRoundRect(x-64,y-28,x+64,y+28,10,10,brush);
+                label(c,""+level,x,y+8,22,level==highest?gold:white,true);
+            }
+            brush.setColor(0xff392a57);
+            c.drawRoundRect(-274,378,-6,440,12,12,brush);
+            brush.setColor(0xff47341d);
+            c.drawRoundRect(6,378,274,440,12,12,brush);
+            label(c,"DÉFI TROU NOIR",-140,416,17,0xffdac2ff,true);
+            label(c,"CAMPAGNE   •   "+highest,140,416,17,gold,true);
+            if(page>0) label(c,"‹   PRÉCÉDENT",-193,499,15,blue,true);
+            if((page+1)*12<count) label(c,"SUIVANT   ›",193,499,15,blue,true);
+            label(c,"RETOUR",0,499,16,white,true);
+            c.restore();
+        }
+
         void menu(Canvas c) {
+            if(picker) {pickerPanel(c);return;}
             if(settings) {options(c);return;}
             if(mode==0 || mode==2) {
                 if(mode==2) c.drawColor(0xe0050a18);
@@ -1387,7 +1461,13 @@ public class Main extends Activity {
                 if(game.practice && since<5)
                     label(c,"ANNEAUX   "+game.warp.rings+" / 18     •     "+(game.warp.energy>0?game.warp.points+" PTS":"PORTAIL DE SECOURS"),w/2,588,15,gold,true);
                 label(c,"RECORD   "+record+"     /     RANG   "+ranks[getPreferences(0).getInt("grade"+chosen,0)],w/2,277,16,blue,false);
-                label(c,highest>1?"‹     SECTEUR   "+chosen+"     ›":"SECTEUR   1",w/2,336,19,white,true);
+                brush.setColor(0xf0143656);
+                c.drawRoundRect(w/2-145,302,w/2+145,353,10,10,brush);
+                label(c,"SECTEURS   •   "+chosen+"  ▾",w/2,335,17,white,true);
+                if(highest>1) {
+                    label(c,"‹",w/2-126,336,27,gold,true);
+                    label(c,"›",w/2+126,336,27,gold,true);
+                }
             } else {
                 if(mode!=3) label(c,"P A U S E",w/2,280,25,gold,true);
                 label(c,summary,w/2,324,16,blue,false);
@@ -1398,6 +1478,7 @@ public class Main extends Activity {
             brush.setTypeface(face);
             brush.setTextSize(22);
             c.drawText(mode==2 || suspended?"REPRENDRE":mode==0?"DÉCOLLER":"RÉESSAYER",w/2,403,brush);
+            if(mode==2) label(c,"QUITTER VERS L’ACCUEIL",w/2,547,16,gold,true);
             if(mode>1) label(c,mode==2?"MENU MUSIQUE":"ACCUEIL",w/2,476,16,white,false);
             else {
                 brush.setColor(0xb8071b34);

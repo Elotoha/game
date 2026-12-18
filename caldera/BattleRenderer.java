@@ -15,7 +15,7 @@ final class BattleRenderer {
     private final AssetManager assets;
     private final BattleMesh mesh=new BattleMesh();
     private final int[] textures=new int[4];
-    private final int program,vao,fbo,pose,angles,state,view,sky,pass,lit,lights,wave;
+    private final int program,vao,fbo,pose,angles,state,view,sky,pass,lit,lights,wave,wells,wellCount;
     private int region=-1;
 
     private int uniform(String s) {return glGetUniformLocation(program,s);}
@@ -25,6 +25,7 @@ final class BattleRenderer {
         glUseProgram(program);
         pose=uniform("pose");angles=uniform("angles");state=uniform("state");
         view=uniform("view");sky=uniform("sky");pass=uniform("pass");
+        wells=uniform("wells[0]");wellCount=uniform("wellCount");
         wave=uniform("wave");lit=uniform("lit");lights=uniform("lights[0]");
         glUniform1i(uniform("spaceMap"),0);
         glUniform1i(uniform("planet"),1);
@@ -108,6 +109,8 @@ final class BattleRenderer {
         glUniform4f(view,f.width,f.clock,f.dx,f.dy);
         glUniform4f(sky,f.drift,f.lift,region,region==4?215:region==1?160:region==3?223:315);
         glUniform4f(wave,f.waveX,f.waveY,f.waveRadius,f.waveStrength);
+        glUniform1i(wellCount,f.wellCount);
+        if(f.wellCount>0) glUniform4fv(wells,f.wellCount,f.wells,0);
         glUniform1i(lit,f.lit);
         if(f.lit>0) glUniform4fv(lights,f.lit,f.lights,0);
         glDisable(GL_BLEND);

@@ -2,9 +2,19 @@
 
 Jeu d’arcade Android hors ligne en paysage, à partir d’Android 7 avec OpenGL ES 3.0.
 
-[**Télécharger Caldera 4.1**](../downloads/caldera-v4.1.apk) · [Aperçu du combat et du Kraken](kraken.mp4) · [Aperçu de l’hyperespace](hyperspace.mp4)
+[**Télécharger Caldera 4.2**](../downloads/caldera-v4.2.apk) · [Aperçu du combat et du Kraken](kraken.mp4) · [Aperçu de l’hyperespace](hyperspace.mp4)
 
 Les deux vidéos montrent le rendu OpenGL hors téléphone, sans les éléments dessinés par Android.
+
+## 4.2 · Trous noirs et accès rapide
+
+Depuis l’accueil, touche **Secteurs** pour commencer au secteur 1, à une dizaine débloquée ou au plus haut secteur atteint. Les flèches permettent toujours de sélectionner les secteurs un par un. **Course 3D** propose les mêmes raccourcis pour l’entraînement. Le premier parcours correspond au tunnel du premier boss.
+
+Dans ces deux menus, **Défi trou noir** lance une simulation du secteur 6 sans modifier la progression. **Campagne** relance le plus haut secteur débloqué. En pause, **Quitter vers l’accueil** termine l’essai. Le bouton **Menu musique** conserve la partie en cours.
+
+Aux secteurs 6 et 24, puis tous les 30 secteurs, un astéroïde noir déforme le ciel et attire ton vaisseau, les tirs et les rochers voisins. Détruis-le pour affaiblir son attraction. Les fragments restent noirs.
+
+![Simulation du puits gravitationnel, sans interface Android](singularity.png)
 
 ## 4.1 · Onde temporaire et poursuite en hyperespace
 
@@ -149,4 +159,5 @@ java -ea -cp "$out" fr.elotoha.caldera.KrakenTest
 java -ea -cp "$out" fr.elotoha.caldera.BattleTest
 java -ea -cp "$out" fr.elotoha.caldera.PulseTest
 java -ea -cp "$out" fr.elotoha.caldera.TunnelFrameTest
+java -ea -cp "$out" fr.elotoha.caldera.SingularityTest
 ```

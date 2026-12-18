@@ -10,7 +10,8 @@ uniform vec4 view,sky,wave;
 uniform vec2 state;
 uniform vec3 angles;
 uniform int pass,lit;
-uniform vec4 lights[8];
+uniform vec4 lights[8],wells[8];
+uniform int wellCount;
 uniform sampler2D spaceMap,planet;
 uniform sampler2DShadow depthMap;
 uniform sampler3D grain;
@@ -20,6 +21,20 @@ float hash(vec2 p) {return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))))
 vec2 skyUV(vec2 p) {return (p+vec2(40,35)-sky.xy)/vec2(view.x+80.,670.);}
 vec3 background(vec2 p) {
     float t=view.y;
+    // Deflect only the sky, including its stars and planet. Never tint the surface.
+    vec2 samplePoint=p;
+    for(int i=0;i<wellCount;i++) {
+        vec4 well=wells[i];
+        vec2 d=p-view.zw-well.xy;
+        vec2 size=vec2(view.x,600.);
+        if(well.w<.5) d-=round(d/size)*size;
+        float r=length(d)/well.z;
+        if(r<2.35) {
+            float bend=(1.-smoothstep(.76,2.35,r))/max(.48,r*r);
+            samplePoint-=d*bend*1.35;
+        }
+    }
+    p=samplePoint;
     if(wave.w>.0) {
         vec2 d=p-wave.xy;
         float dist=length(d);
@@ -140,6 +155,7 @@ void main() {
         pixel=vec4(col/max(.001,opacity),opacity*state.y);
         return;
     }
+    if(state.x==-10.) {pixel=vec4(0.,0.,0.,1.);return;}
     if(state.x<0.) {
         pixel=vec4(vec3(.015,.028,.058)+alloy.rgb*.095*abs(surface.z),1.);
         return;

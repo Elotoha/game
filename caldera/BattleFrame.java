@@ -8,11 +8,14 @@ import static java.lang.Math.*;
 final class BattleFrame {
     static final int STEP=10, LIGHTS=8;
     final float[] calls=new float[STEP*768], lights=new float[4*LIGHTS];
-    int end,solid,region,lit;
+    final float[] wells=new float[8*4];
+    int end,solid,region,lit,wellCount;
     float waveX,waveY,waveRadius,waveStrength;
     float width,clock,dx,dy,drift,lift;
 
     void copy(BattleFrame f) {
+        wellCount=f.wellCount;
+        System.arraycopy(f.wells,0,wells,0,wellCount*4);
         end=f.end;solid=f.solid;region=f.region;lit=f.lit;
         waveX=f.waveX;waveY=f.waveY;waveRadius=f.waveRadius;waveStrength=f.waveStrength;
         width=f.width;clock=f.clock;dx=f.dx;dy=f.dy;drift=f.drift;lift=f.lift;
@@ -50,7 +53,7 @@ final class BattleFrame {
         drift=28*(float)sin(t*.073+px*.0006);
         lift=20*(float)cos(t*.061+py*.0007);
         region=max(0,((g.recap>0?g.completed:g.sector)-1)/5)%6;
-        end=lit=0;
+        end=lit=wellCount=0;
         Body ship=g.ship;
         if(g.hull>0) {
             float bank=(float)(ship.vy*cos(ship.angle)-ship.vx*sin(ship.angle))*.0013f;
@@ -60,7 +63,11 @@ final class BattleFrame {
             Body b=g.rocks.get(i);
             float flash=min(1,b.flash*15);
             if(b.kind<STAR) {
-                object(b,g.theme*9,0,b.r,b.angle*.74f,b.angle*.46f,b.angle,flash);
+                if(b.singularity) {
+                    int k=4*wellCount++;
+                    wells[k]=b.x;wells[k+1]=b.y;wells[k+2]=b.r;wells[k+3]=b.entering?1:0;
+                    instance(b,g.theme*9,0,b.r,b.angle*.74f,b.angle*.46f,b.angle,-10,0);
+                } else object(b,g.theme*9,0,b.r,b.angle*.74f,b.angle*.46f,b.angle,flash);
             } else if(b.kind==STAR) {
                 object(b,STARFISH,38,b.r,.3f*(float)sin(b.angle),0,b.angle,flash);
             } else if(b.krakenHull) {
